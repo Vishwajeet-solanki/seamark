@@ -1,62 +1,209 @@
+<div align="center">
+
+<img src="docs/images/banner.png" alt="Seamark: read Markdown with diagrams drawn and code in colour" width="100%" />
+
 # Seamark
 
-A calm reader for **Markdown and Mermaid** on iPhone, iPad and Android. Seamark turns folders of `.md` files into a library: diagrams drawn, code coloured, maths typeset, and your place remembered in every document.
+**A calm, offline-first reader for Markdown and Mermaid on iOS, iPadOS and Android.**
 
-> *Seamark*: a beacon that guides sailors. Sea for Mermaid, mark for Markdown.
+Seamark turns folders of `.md` files into a library: diagrams drawn, code coloured, maths typeset,<br/>
+and your place remembered in every document.
 
-## What it does
+![Expo SDK 58](https://img.shields.io/badge/Expo_SDK-58-000020?logo=expo&logoColor=white)
+![React Native 0.88](https://img.shields.io/badge/React_Native-0.88-61DAFB?logo=react&logoColor=black)
+![TypeScript 6](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
+![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20Android%20%7C%20Web-0B5F78)
+![Tests](https://img.shields.io/badge/tests-121%20passing%20with%20vitest-6E9F18?logo=vitest&logoColor=white)
+![Privacy](https://img.shields.io/badge/no%20account%20·%20no%20ads%20·%20no%20tracking-success)
 
-**Library**
-- A **+** menu on the library and on every folder: new notes, new (nested) folders, and imports that land in that folder. Single files, whole folders, ZIP archives (unpacked with their nested folders exactly as they are), a public GitHub repository (or one folder of it), a link to a raw Markdown file, or Markdown from the clipboard.
-- Single documents added at the top level go into **Unclassified**; loose documents found at the top (e.g. dropped in via the Files app) are moved there too. Folders, archives and repositories arrive as folders of their own.
-- Organise with long-press (or a folder's **…** menu): rename, **Move to…** (a folder tree; moves keep reading positions, favourites and notes), new folder inside, edit, favourite, share, delete, search in this folder, export as ZIP.
-- **Check for updates** on GitHub folders and documents from a link: Seamark remembers the source and each imported file's fingerprint, so an update brings in what changed and asks before replacing anything edited in Seamark (`src/lib/sources.ts`, `src/shared/sync-plan.ts`). Importing the same repository twice offers the update instead.
-- **Linked phone folders** (Android): a folder elsewhere on the phone (an Obsidian vault, a Syncthing or Drive folder) followed through the Storage Access Framework. The phone folder stays the original; Seamark mirrors it on refresh and when the app returns, and writes edits and new notes back (`src/lib/linked.ts`).
-- **Backups**: the whole library as one ZIP with `seamark-backup.json` (favourites, positions, highlights, notes, import sources); importing it restores everything, on the same phone or a new one (`src/lib/export.ts`).
-- **Tags** from frontmatter are browsable from the Search tab and from a document's header.
-- **Open with Seamark** for `.md` / `.markdown` / `.mdx` / text files and ZIP archives (iOS document types; Android `VIEW` filters, including `.md` files labelled `application/octet-stream`).
-- **Share to Seamark** from any app (expo-sharing: an iOS share extension and Android `SEND` / `SEND_MULTIPLE`): files, Markdown text (saved as a new document) or links (a Markdown file, or a GitHub repository).
-- On iOS the library is also a folder in the Files app (*On My iPhone › Seamark*).
-- Folders read like books: README / overview files first, then numbered chapters in order (`2` before `10`). Folder titles come from their overview document.
-- Continue reading, favourites, reading progress per document and per folder.
-- Full-text search (SQLite FTS5) across titles, headings, text and code, with highlighted snippets. Opening a result jumps to the first match.
+[Features](#features) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Testing](#testing)
 
-**Reader**
-- GitHub-flavoured Markdown: tables, task lists, footnotes, strikethrough, autolinks, raw HTML (sanitised: no scripts, handlers or iframes).
-- Frontmatter becomes the title, summary, tags and date. Documents without an H1 still get a title.
-- **Mermaid 12**: flowchart, sequence, class, state, ER, Gantt, pie, mind-map, timeline, packet and the rest. Diagrams draw lazily as you reach them and are themed to the page. Wide ones scroll sideways rather than shrinking past legibility, and **Expand** opens a full-screen pinch-zoom viewer. Classic (dagre) or ELK layout.
-- **Shiki** syntax highlighting for 60+ languages, fence captions (` ```ts title="cache.ts" `), and a copy button.
-- **KaTeX** maths for `$$ … $$` and ```` ```math ```` fences (single `$` stays money).
-- Callouts: GitHub alerts (`> [!NOTE]` …) and bold-labelled quotes (`> **Pause and think:**`). `**Answer:**` sections fold behind "Show answer".
-- Contents sheet with the current section highlighted; find in document (CSS Custom Highlight API); Markdown source view.
-- Themes: Light, Sepia, Dark, Black (or follow the system). Sans, serif or mono type; size, line spacing, margins, justification.
-- Links between documents work offline, including site-style links such as `/courses/hld/caching`, resolved by path, slug or chapter name, and Obsidian-style `[[wiki links]]` (`![[image.png]]` embeds too). "Linked from" lists the documents linking to the one open. Previous / Next follow the book order.
-- **Highlights and notes**: select text, pick a colour or write a note. Anchored by quote and context (`src/shared/annotations.ts`), painted with the CSS Custom Highlight API, kept in place as the document changes; a Notes sheet per document, shareable as Markdown.
-- **Edit** documents and write **new notes** in a plain Markdown editor with formatting buttons.
-- **Read aloud** (expo-speech) paragraph by paragraph, the current one marked; **Export as PDF** (expo-print) with every diagram drawn in light colours; diagrams share as PNG or SVG; wide tables open full screen.
-- Two panes on tablets and unfolded foldables: the library beside the document.
-- Reading position restored by section; the screen stays awake while reading (optional).
+</div>
 
-**App**
-- Optional app lock (expo-local-authentication): fingerprint, face or phone PIN on launch and after a chosen time away.
-- Android app shortcuts (long-press the icon): Continue reading, Search, Add files (`plugins/with-android-shortcuts.js`).
+---
 
-## Tech
+> *Seamark*: a beacon that guides sailors. **Sea** for Mermaid, **mark** for Markdown.
+
+## Why Seamark
+
+Developers, students and writers keep what they know in Markdown: course notes, design docs, Obsidian vaults, GitHub repositories. On a phone, most of that shows up as raw text, with diagrams as code blocks and maths as `$$` noise. Seamark renders all of it properly, works fully offline, and treats a folder of notes like a book you can read, search, highlight and annotate.
+
+## Screenshots
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/library.png" width="200" alt="Library" /><br/><sub><b>Library</b></sub></td>
+    <td align="center"><img src="docs/images/diagrams.png" width="200" alt="Mermaid diagrams" /><br/><sub><b>Mermaid diagrams</b></sub></td>
+    <td align="center"><img src="docs/images/code.png" width="200" alt="Syntax highlighting" /><br/><sub><b>Code in colour</b></sub></td>
+    <td align="center"><img src="docs/images/highlights.png" width="200" alt="Highlights and notes" /><br/><sub><b>Highlights &amp; notes</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/search.png" width="200" alt="Full-text search" /><br/><sub><b>Full-text search</b></sub></td>
+    <td align="center"><img src="docs/images/zoom.png" width="200" alt="Pinch-zoom diagrams" /><br/><sub><b>Pinch-zoom viewer</b></sub></td>
+    <td align="center"><img src="docs/images/add.png" width="200" alt="Import from anywhere" /><br/><sub><b>Import from anywhere</b></sub></td>
+    <td align="center"><img src="docs/images/settings.png" width="200" alt="Settings" /><br/><sub><b>Native settings</b></sub></td>
+  </tr>
+</table>
+</div>
+
+## Features
+
+### 📖 Reading
+- **GitHub-flavoured Markdown**: tables, task lists, footnotes, autolinks and sanitised raw HTML.
+- **Mermaid 12**: flowchart, sequence, class, state, ER, Gantt, mind-map, timeline and more. Diagrams draw lazily as you scroll, match the reading theme, and open in a full-screen pinch-zoom viewer.
+- **Shiki** syntax highlighting for 60+ languages, with fence captions and a copy button.
+- **KaTeX** maths, GitHub alerts and callouts, and foldable "Show answer" sections for study notes.
+- **Four themes** (Light, Sepia, Dark, Black), three typefaces, and adjustable size, spacing and margins.
+- Contents sheet, find in document, Markdown source view, and reading position restored by section.
+- **Two-pane layout** on tablets and unfolded foldables.
+
+### ✍️ Highlights, notes and editing
+- Select text to **highlight** in four colours or attach a **note**. Highlights stay anchored when the document changes.
+- A per-document Notes sheet, shareable as Markdown.
+- A plain **Markdown editor** with formatting buttons for editing documents and writing new notes.
+- **Read aloud** paragraph by paragraph, and **export to PDF** with every diagram drawn.
+
+### 🗂️ Library and organisation
+- Nested folders that read like books: overview first, then chapters in natural order (`2` before `10`).
+- **Full-text search** across titles, headings, prose and code (SQLite FTS5), with highlighted snippets.
+- **Tags** from frontmatter, favourites, Continue reading, and progress per document and per folder.
+- Offline links between documents, including site-style paths and Obsidian **`[[wiki links]]`**, plus a "Linked from" list of backlinks.
+
+### 📥 Bring documents in from anywhere
+- Files, whole folders or **ZIP archives**, with their folder structure kept.
+- A **public GitHub repository** (or one folder of it), with **Check for updates** that merges upstream changes and asks before overwriting your edits.
+- **Linked phone folders** on Android (an Obsidian vault, a Syncthing or Drive folder), mirrored two-way through the Storage Access Framework.
+- **Open with Seamark** and **Share to Seamark** from any app, on both platforms.
+- On iOS, the library also appears as a folder in the Files app.
+
+### 🔒 Private by design
+- No account, no ads, no analytics. Documents never leave the device.
+- **One-file backup** (a ZIP with all highlights, notes, positions and sources) that restores on a new phone.
+- Optional **app lock** with fingerprint, face or device PIN.
+- Android app shortcuts: Continue reading, Search and Add files.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Native["React Native shell (Expo Router)"]
+        UI["Screens & sheets<br/>native tabs · stack · @expo/ui"]
+        Stores["zustand stores<br/>library · reader · settings"]
+        Lib["Library engine<br/>import · move · sync · backup"]
+    end
+
+    subgraph Storage["On-device storage"]
+        FS[("expo-file-system<br/>Markdown files")]
+        DB[("expo-sqlite<br/>metadata + FTS5 index")]
+    end
+
+    subgraph DOM["'use dom' renderer (WebView)"]
+        Pipe["unified pipeline<br/>remark → rehype → sanitize"]
+        Mer["Mermaid 12"]
+        Shk["Shiki"]
+        Ktx["KaTeX"]
+        Ann["Highlights<br/>CSS Custom Highlight API"]
+    end
+
+    Sources["GitHub · URLs · ZIPs<br/>Share sheet · SAF folders"] --> Lib
+    UI <--> Stores
+    Stores <--> Lib
+    Lib <--> FS
+    Lib <--> DB
+    UI -- "document + settings" --> Pipe
+    Pipe --> Mer & Shk & Ktx & Ann
+    Ann -- "selections, scroll, links" --> UI
+```
+
+The app is split into three layers:
+
+| Layer | Responsibility | Where |
+| --- | --- | --- |
+| **Native shell** | Navigation, native UI, OS integrations (share sheet, "Open with", Files app, shortcuts, biometrics) | `src/app`, `src/components`, `plugins/` |
+| **Library engine** | File operations, indexing, imports, GitHub sync, linked folders, backup and restore | `src/lib`, `src/stores` |
+| **Renderer** | Markdown → HTML, diagrams, code, maths, find, highlights | `src/dom` (a `'use dom'` component: a WebView on device, inline on web) |
+| **Shared core** | Pure, platform-neutral logic used by all three and covered by unit tests | `src/shared` |
+
+## Engineering highlights
+
+- **One renderer, every platform.** The reader is an Expo `'use dom'` component: the same React + unified pipeline runs in a WebView on iOS and Android and inline on the web. That gives a full browser engine for Mermaid, KaTeX and the CSS Custom Highlight API without maintaining two renderers.
+- **Robust annotation anchoring.** Highlights are stored by quoted text plus surrounding context, not by character offset, so they re-attach after the document is edited or re-synced (`src/shared/annotations.ts`).
+- **Safe upstream sync.** GitHub imports record a fingerprint for each file. *Check for updates* compares three states (what was imported, what is in the library now, and what the source has today) and sorts every file into add, update, remove, keep or conflict. Local edits are never overwritten silently; they come back as conflicts for the reader to decide (`src/shared/sync-plan.ts`, `src/lib/sources.ts`).
+- **Two-way linked folders.** On Android, folders outside the app are followed through the Storage Access Framework. The external folder stays the source of truth, and edits are written back (`src/lib/linked.ts`).
+- **Fast local search.** An incremental indexer (it re-reads only files whose size or modification time changed) feeds a SQLite FTS5 table covering titles, headings, prose and code. Results are ranked with weighted BM25 and returned with highlighted snippets (`src/lib/indexer.ts`, `src/lib/db.ts`).
+- **Performance on mobile.** Mermaid diagrams render lazily as they scroll into view, Shiki loads grammars on demand with its JavaScript regex engine (no WASM), and the React Compiler handles memoisation.
+- **Security.** Raw HTML is passed through `rehype-sanitize` with a strict schema (no scripts, event handlers or iframes) before it reaches the WebView.
+- **Testable file I/O.** The real library code (move, rename, ZIP, backup/restore, sync, linked folders) runs in tests against a disk-backed fake of `expo-file-system` that follows the native modules' semantics.
+
+## Tech stack
 
 | Area | Choice |
 | --- | --- |
 | App | Expo SDK 58 · React Native 0.88 · React 19.3 · TypeScript 6 · React Compiler |
-| Navigation | Expo Router 58: native tabs, native stack, `Stack.Toolbar`, form sheets |
-| Native UI | `@expo/ui` universal components (SwiftUI / Jetpack Compose) for Settings |
-| Renderer | A `'use dom'` DOM component (WebView on device, inline on web) |
-| Markdown | unified: react-markdown 10, remark-gfm, remark-frontmatter, remark-math, rehype-raw, rehype-sanitize, rehype-slug, rehype-katex |
-| Diagrams / code / maths | Mermaid 12.4 · Shiki 4 (JS regex engine, lazy grammars) · KaTeX 0.19 |
-| Storage | expo-file-system (`File` / `Directory`) · expo-sqlite with FTS5 |
+| Navigation | Expo Router: native tabs, native stack, toolbars, form sheets |
+| Native UI | `@expo/ui` (SwiftUI / Jetpack Compose) for Settings |
+| Rendering | unified · react-markdown 10 · remark-gfm · rehype-sanitize · rehype-katex |
+| Diagrams · code · maths | Mermaid 12 · Shiki 4 · KaTeX 0.19 |
+| Storage | expo-file-system · expo-sqlite (FTS5) |
 | State | zustand 5 |
 | Archives | fflate |
-| Tests | vitest 5 + happy-dom |
+| Platform APIs | expo-sharing · expo-local-authentication · expo-speech · expo-print · Storage Access Framework |
+| Quality | vitest 5 + happy-dom · ESLint 9 · strict TypeScript |
+| Delivery | EAS Build (development, preview APK, production AAB) |
 
-## Project layout
+## Getting started
+
+### Prerequisites
+- **Node.js 22.13+** (`nvm use` reads `.nvmrc`)
+- **Expo Go** (SDK 58) on a phone, or Android Studio / Xcode for native builds
+
+### Run
+
+```sh
+git clone https://github.com/Vishwajeet-solanki/seamark.git
+cd seamark
+npm install
+npx expo start          # scan the QR code with Expo Go
+npx expo start --web    # the reader in a browser
+```
+
+Expo Go runs everything except the OS integrations (Files-app folder, "Open with", share target). For those, use a development build:
+
+```sh
+npx expo run:android    # Android Studio + SDK required
+npx expo run:ios        # Xcode required
+```
+
+### Cloud builds (EAS)
+
+| Profile | Output |
+| --- | --- |
+| `development` | Dev client for iOS and Android |
+| `preview` | Installable Android APK |
+| `production` | Play Store app bundle (`.aab`), with `versionCode` auto-incremented remotely |
+| `production-apk` | The production release as an installable APK |
+
+```sh
+npx eas-cli build -p android --profile production
+```
+
+## Testing
+
+```sh
+npm test            # unit tests + real-document corpus
+npm run typecheck   # app and test projects
+npm run lint
+```
+
+- **Unit tests** cover the platform-neutral core: frontmatter, links and wiki links, book ordering, annotations, sync plans, ZIP layout, Mermaid parsing and the Markdown pipeline.
+- **File-system tests** run the real library code against `tests/support/fake-file-system.ts` and `tests/support/fake-db.ts`.
+- **Corpus tests** render every document in a real Markdown collection, parse every Mermaid diagram with the shipped Mermaid version, and check link resolution. Point them at your own docs with `SEAMARK_CORPUS=/path/to/docs`. They skip when no corpus is present.
+
+## Project structure
+
+<details>
+<summary>Expand</summary>
 
 ```
 src/
@@ -64,79 +211,51 @@ src/
     (tabs)/(library)/     library home and folder screens
     (tabs)/search/        full-text search
     (tabs)/settings/      settings (@expo/ui)
-    read.tsx              the reader screen (src/components/reader/reader-view.tsx does the work)
+    read.tsx              reader screen
     reader-toc.tsx        contents sheet
-    reader-appearance.tsx "Aa" sheet
-    notes.tsx, note.tsx   notes and highlights of a document; one note
-    edit.tsx, new-note.tsx  the Markdown editor; "New note"
-    tag.tsx               documents with a tag
-    sources.tsx           imports and linked folders
+    reader-appearance.tsx "Aa" appearance sheet
+    notes.tsx, note.tsx   highlights and notes
+    edit.tsx, new-note.tsx  Markdown editor
     diagram.tsx           full-screen diagram / image / table viewer
-    new-folder.tsx        "New folder" sheet
-    move.tsx              "Move to…" folder tree
-    rename.tsx            rename sheet
-    continue.tsx, add.tsx app-icon shortcut targets
-    import/               link, GitHub, "Open with" (incoming) and share-sheet (shared) imports
-    +native-intent.tsx    routes file://, content:// and share links to the importers
-  dom/
-    markdown-view.tsx     the renderer (DOM component)
-    diagram-view.tsx      pan / zoom viewer (DOM component)
-    markdown/             pipeline, plugins (wiki links, callouts), Shiki, Mermaid, find, highlights, export, styles
-  lib/                    database, indexer, library model and file operations, importers, sources, linked
-                          folders, export/backup, PDF, editing
-  shared/                 platform-neutral logic (frontmatter, metadata, book order, links, wiki links,
-                          GitHub URLs, library rules, zip layout, highlights, update plans, backups, tags)
-  stores/                 zustand stores (library, reader session, settings, speech, two-pane layout)
+    import/               GitHub, URL, "Open with" and share-sheet imports
+    +native-intent.tsx    routes file://, content:// and share links to importers
+  components/             reader chrome, library lists, sheets, app lock
+  dom/                    'use dom' renderer: pipeline, plugins, Shiki, Mermaid, find, highlights
+  lib/                    database, indexer, library model, importers, sources, linked folders, export
+  shared/                 platform-neutral, unit-tested logic
+  stores/                 zustand stores
 plugins/                  Expo config plugins (Android app shortcuts)
-tests/                    vitest suites (unit + real-document corpus)
-scripts/                  icon generation, KaTeX sync
+tests/                    vitest suites (unit, file-system, corpus)
+scripts/                  icon generation, KaTeX asset sync
+store/                    Play Store listing text and screenshot studio
+legal/                    privacy policy
 ```
 
-## Run it
+</details>
 
-Requires Node 22.13 or newer (`nvm use`).
+## Release and store
 
-```sh
-npm install
-npx expo start            # scan the QR code with Expo Go (SDK 58) on your phone
-npx expo start --web      # the reader in a browser (open a file, or /read?path=url:<raw .md URL>)
-```
+- **Bundle ID / package:** `com.alphadays.seamark` on both platforms. The iOS share extension uses the App Group `group.com.alphadays.seamark`.
+- **Store listing:** text, demo documents and the screenshot studio live in [`store/`](store/README.md).
+- **Privacy policy:** [`legal/privacy-policy.md`](legal/privacy-policy.md), published at <https://vss-weblabs.github.io/App-docs/Seamark/privacy-policy.html>.
+- **Minimum iOS:** 17.4 (Mermaid 12 needs Safari 17.4's JavaScript). Android builds target `armeabi-v7a` and `arm64-v8a`.
 
-The EAS project is `@learnwithvishy/seamark`. Signing keys live on Expo's servers, and `versionCode` is kept remotely and goes up with every production build. The project isn't a git repository yet, so prefix EAS commands with `EAS_NO_VCS=1`; EAS then reads `.gitignore` to decide what to upload.
+<details>
+<summary>Maintenance notes</summary>
 
-Expo Go runs everything except the OS integrations (Files-app folder, "Open with Seamark", the share-sheet target). Those need a development build. The iOS share extension uses the App Group `group.com.alphadays.seamark`; EAS registers it and the extension's bundle id (`com.alphadays.seamark.expo-sharing-extension`) when it manages your credentials. The app's id is `com.alphadays.seamark` on both platforms (Play package name and iOS bundle id).
-
-```sh
-npx expo run:android      # Android Studio / SDK 37 required
-npx expo run:ios          # Xcode required
-# or in the cloud:
-npx eas-cli build -p ios --profile development
-npx eas-cli build -p android --profile preview         # an installable APK
-npx eas-cli build -p android --profile production      # the Play Store app bundle (.aab)
-npx eas-cli build -p android --profile production-apk  # the same release as an installable APK
-# (Android builds are for phones only: armeabi-v7a + arm64-v8a)
-```
-
-## Test
-
-```sh
-npm test                  # unit tests + the real-document corpus
-npm run typecheck
-npm run lint
-```
-
-The file-operation tests (`tests/library-fs.test.ts`, `tests/library-sources.test.ts`) run the library's real folder, move, rename, delete, ZIP, "Open with", backup/restore, update and linked-folder code against `tests/support/fake-file-system.ts`, a disk-backed stand-in for expo-file-system that follows the native modules' move/copy rules (with a folder standing in for the phone's own storage), and `tests/support/fake-db.ts`.
-
-The corpus tests read every `.md` under `../blog_website` (override with `SEAMARK_CORPUS=/path/to/docs`). They render each document, parse every Mermaid diagram with the shipped Mermaid version, and check link resolution. Nothing from the corpus is copied into the app; the tests skip when the folder isn't there.
-
-## Google Play
-
-- `store/` holds the Play listing: the text (`listing.json`), the demo documents, and the studio that renders the screenshots, feature graphic and icon (see `store/README.md`).
-- `legal/` holds the privacy policy: Markdown, and the HTML page with its icon. The page is published from the VSS-WEBLABS/App-docs repository (folder `Seamark/`, served by GitHub Pages) at https://vss-weblabs.github.io/App-docs/Seamark/privacy-policy.html. Settings › About and the guide link to that address, which lives in `src/content/links.ts`. When the policy changes, update `legal/` and copy the page to App-docs.
-- The `production` EAS profile builds the app bundle Play takes; `production-apk` builds the same release as an installable APK.
-
-## Notes
-
-- `scripts/sync-katex.mjs` (postinstall) writes `src/dom/markdown/katex.css` and `public/fonts/`. Don't edit them by hand.
+- `scripts/sync-katex.mjs` runs on `postinstall` and writes `src/dom/markdown/katex.css` and `public/fonts/`. Don't edit those by hand.
 - `npm run icons` re-renders the icon set from the SVG artwork in `scripts/generate-icons.mjs`.
-- iOS deployment target is 17.4 (Mermaid 12 needs Safari 17.4's JavaScript).
+- The README screenshots in `docs/images/` are resized copies of the Play Store images from `store/out/`.
+- When the privacy policy changes, update `legal/` and copy the page to the App-docs repository.
+
+</details>
+
+## Author
+
+**Vishwajeet Solanki** · [GitHub @Vishwajeet-solanki](https://github.com/Vishwajeet-solanki)
+
+Designed, built and shipped end to end: product, UI, native integrations, rendering pipeline, testing and store release.
+
+## License
+
+© 2026 Vishwajeet Solanki. All rights reserved. The source is public for viewing. Contact the author for any other use.
