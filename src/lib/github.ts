@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { codeloadZipUrl, contentsApiUrl, parseGitHubFile, zipballApiUrl, type RepoName } from '@/shared/github';
+import { codeloadZipUrl, contentsApiUrl, parseGitHubFile, parseTokenExpiry, zipballApiUrl, type RepoName } from '@/shared/github';
 
 import { githubAccount, type GitHubAccount } from './github-token';
 
@@ -40,8 +40,8 @@ export async function githubFetch(url: string, accept = 'application/vnd.github+
 export function notFoundMessage(name: string, { signedIn, refused }: Pick<GitHubAnswer, 'signedIn' | 'refused'>): string {
   if (refused) return TOKEN_REFUSED;
   return signedIn
-    ? `Couldn’t find ${name}. Check the name, and that your token may read it.`
-    : `Couldn’t find ${name}. If it’s private, add a GitHub token first.`;
+    ? `Couldn’t find ${name}. Check the name, and that your token may read it. An organisation’s repository may need a token of its own: see “Private repositories” in the Seamark guide.`
+    : `Couldn’t find ${name}. If it’s private, add a GitHub token in Settings › GitHub first.`;
 }
 
 /** Downloads one branch of a repository as a ZIP into the cache. The caller deletes it. */
@@ -90,8 +90,5 @@ export async function verifyToken(token: string): Promise<GitHubAccount> {
   if (response.status === 401) throw new Error('GitHub doesn’t accept this token. Check that all of it was pasted.');
   if (!response.ok) throw new Error(`GitHub answered ${response.status}. Try again in a while.`);
   const { login = '' } = (await response.json()) as { login?: string };
-  // "2027-03-01 10:00:00 UTC"
-  const expiry = response.headers.get('github-authentication-token-expiration');
-  const expiresAt = expiry ? Date.parse(expiry.replace(' UTC', 'Z').replace(' ', 'T')) : NaN;
-  return { token, login, expiresAt: Number.isNaN(expiresAt) ? null : expiresAt };
+  return { token, login, expiresAt: parseTokenExpiry(response.headers.get('github-authentication-token-expiration')) };
 }

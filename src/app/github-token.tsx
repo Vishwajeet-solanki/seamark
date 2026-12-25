@@ -12,7 +12,15 @@ import { looksLikeGitHubToken } from '@/shared/github';
 import { toast } from '@/stores/toast';
 import { useChrome, type Chrome } from '@/theme/chrome';
 
-const NEW_TOKEN = 'https://github.com/settings/personal-access-tokens/new';
+const TOKEN_PAGE = 'https://github.com/settings/personal-access-tokens/new';
+// GitHub fills its form in from the address, which leaves only the repositories to choose.
+const NEW_TOKEN = `${TOKEN_PAGE}?name=Seamark&contents=read`;
+
+const STEPS = [
+  'Tap “Create a token on GitHub” below and sign in. The name and “Contents: Read-only” are already filled in.',
+  'Under “Repository access”, choose “Only select repositories” and pick yours. If an organisation owns them, choose it as “Resource owner” first.',
+  'Tap “Generate token”, copy it, and paste it above.',
+];
 
 /**
  * The reader's own GitHub token, for private repositories: add one, see whose
@@ -66,24 +74,36 @@ function AddToken({ chrome }: { chrome: Chrome }) {
 
   const create = () =>
     void WebBrowser.openBrowserAsync(NEW_TOKEN, { controlsColor: chrome.tint, toolbarColor: chrome.background }).catch(() =>
-      toast(`Couldn’t open GitHub. The page is ${NEW_TOKEN}`, 'error'),
+      toast(`Couldn’t open GitHub. The page is ${TOKEN_PAGE}`, 'error'),
     );
 
   return (
     <SheetForm
       title="Private repositories"
-      description="With a GitHub token of your own, Seamark can import your private repositories and check for updates more often. It is kept in this phone’s secure storage, left out of backups, and sent only to GitHub."
+      description="To read your private repositories, Seamark needs a token: a limited key you make on GitHub. It is kept in this phone’s secure storage, left out of backups, and sent only to GitHub."
       value={input}
       onChangeText={setInput}
       onSubmit={() => void submit()}
       submitLabel="Connect"
       busy={busy}
       status={status}
-      inputProps={{ placeholder: 'github_pat_…', secureTextEntry: true, autoComplete: 'off', textContentType: 'none', importantForAutofill: 'no' }}>
+      inputProps={{
+        placeholder: 'Paste your token (github_pat_…)',
+        // The steps come first: the keyboard would cover them.
+        autoFocus: false,
+        secureTextEntry: true,
+        autoComplete: 'off',
+        textContentType: 'none',
+        importantForAutofill: 'no',
+      }}>
       <View style={styles.steps}>
-        <Text style={[styles.step, { color: chrome.secondary }]}>
-          On GitHub, choose the repositories to share and give the token “Contents: Read-only”. It needs nothing else.
-        </Text>
+        <Text style={[styles.stepsTitle, { color: chrome.text }]}>Don’t have one yet?</Text>
+        {STEPS.map((step, i) => (
+          <View key={step} style={styles.numbered}>
+            <Text style={[styles.step, styles.number, { color: chrome.secondary }]}>{i + 1}.</Text>
+            <Text style={[styles.step, styles.stepText, { color: chrome.secondary }]}>{step}</Text>
+          </View>
+        ))}
         <Pressable onPress={create} accessibilityRole="link" hitSlop={6}>
           <Text style={[styles.link, { color: chrome.tint }]}>Create a token on GitHub</Text>
         </Pressable>
@@ -149,7 +169,11 @@ const styles = StyleSheet.create({
   loading: { minHeight: 200, justifyContent: 'center' },
   title: { fontSize: 20, fontWeight: '700' },
   steps: { gap: 8 },
+  stepsTitle: { fontSize: 15, fontWeight: '600' },
+  numbered: { flexDirection: 'row', gap: 6 },
   step: { fontSize: 14.5, lineHeight: 20 },
+  number: { minWidth: 14 },
+  stepText: { flex: 1 },
   link: { fontSize: 15, fontWeight: '600' },
   card: { borderRadius: 14, padding: 14, gap: 3 },
   login: { fontSize: 16.5, fontWeight: '600' },

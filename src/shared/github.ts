@@ -124,6 +124,15 @@ export function looksLikeGitHubToken(text: string): boolean {
   return /^(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|[0-9a-f]{40})$/.test(text.trim());
 }
 
+/** When a token expires, from GitHub's header: "2027-03-01 10:00:00 UTC", or with an offset ("-0500") for some tokens. */
+export function parseTokenExpiry(header: string | null): number | null {
+  const match = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) (?:UTC|([+-]\d{2}):?(\d{2}))$/.exec(header?.trim() ?? '');
+  if (!match) return null;
+  // Spelled out as ISO: the phone's JavaScript engine reads nothing looser reliably.
+  const time = Date.parse(`${match[1]}T${match[2]}${match[3] ? `${match[3]}:${match[4]}` : 'Z'}`);
+  return Number.isNaN(time) ? null : time;
+}
+
 /**
  * The raw-content URL for a page that shows a file: GitHub and GitLab "blob"
  * pages and GitHub gists. Anything else is returned unchanged.

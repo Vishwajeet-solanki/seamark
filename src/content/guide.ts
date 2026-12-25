@@ -35,7 +35,21 @@ Seamark remembers where a GitHub folder or a downloaded link came from. Choose *
 
 ## Private repositories
 
-Public repositories need nothing. For private ones, add a GitHub token of your own in **Settings › GitHub**: create a fine-grained token on GitHub, choose the repositories to share, and give it “Contents: Read-only”. It also lets Seamark check for updates more often. The token is kept in your phone’s secure storage, left out of backups, and sent only to GitHub.
+Public repositories need nothing. To bring in a private one, Seamark needs a **token**: a limited key you make on GitHub, which can only read the repositories you pick. You set it up once, and again only if the token expires.
+
+1. Open **Settings › GitHub › Private repositories** and tap **Create a token on GitHub**. Sign in if GitHub asks. The name and “Contents: Read-only” are already filled in.
+2. Under **Repository access**, choose **Only select repositories** and pick the ones you want to read. If an organisation owns them, first choose it under **Resource owner**.
+3. Tap **Generate token** and copy it straight away: GitHub shows it only once.
+4. Paste it into Seamark and tap **Connect**. Now add the repository with **+ › GitHub repository**, like a public one.
+
+If Seamark can’t find a private repository:
+
+- **It isn’t one you picked.** Edit the token on GitHub and add the repository to it.
+- **The token has expired.** Make a new one, then choose **Use another token** in **Settings › GitHub**.
+- **An organisation owns it.** The token has to be made for that organisation, and someone there may have to approve it first.
+- **You were invited to it without joining the organisation.** GitHub then accepts only a *classic* token. That kind can reach everything your account can, so use it only when the steps above can’t work.
+
+The token is kept in your phone’s secure storage, left out of backups, and sent only to GitHub. It also lets Seamark check for updates more often. **Remove the token** in Seamark whenever you like; what you imported stays. To end the token itself, delete it on GitHub.
 
 ## Linked folders
 

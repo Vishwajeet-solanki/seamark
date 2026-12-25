@@ -2,6 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tickTask } from '@/lib/editing';
+import { verifyToken } from '@/lib/github';
 import { forgetGitHubAccount, saveGitHubAccount } from '@/lib/github-token';
 import { writeLibraryFile } from '@/lib/import/common';
 import { importFromGitHub, importFromUrl } from '@/lib/import/importers';
@@ -159,6 +160,29 @@ describe('private GitHub repositories', () => {
     // The token goes to GitHub's API and nowhere else.
     expect(requests.filter((r) => r.token).every((r) => r.url.startsWith('https://api.github.com/'))).toBe(true);
     expect(requests.some((r) => r.url.startsWith('https://raw.githubusercontent.com/') && r.token === null)).toBe(true);
+  });
+
+  it('says what to do when a link to one private file isn’t found', async () => {
+    const file = 'https://github.com/acme/docs/blob/main/guide/one.md';
+    github(['good']);
+    await expect(importFromUrl(file)).rejects.toThrow(/private, add a GitHub token in Settings/);
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+    await saveGitHubAccount({ token: 'good', login: 'me', expiresAt: null });
+    await expect(importFromUrl(file)).rejects.toThrow(/that your token may read it/);
+    // Not GitHub: a token has nothing to do with it.
+    await expect(importFromUrl('https://example.com/one.md')).rejects.toThrow(/Is the link public/);
+  });
+
+  it('reads when a token expires, in both of the ways GitHub writes it', async () => {
+    const expiry = async (header?: string) => {
+      const headers = header ? { 'github-authentication-token-expiration': header } : undefined;
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json({ login: 'me' }, { headers })));
+      return (await verifyToken('good')).expiresAt;
+    };
+    expect(await expiry('2027-03-01 10:00:00 UTC')).toBe(Date.UTC(2027, 2, 1, 10));
+    expect(await expiry('2027-03-01 10:00:00 -0530')).toBe(Date.UTC(2027, 2, 1, 15, 30));
+    expect(await expiry()).toBeNull();
   });
 
   it('tells an expired token apart from a missing repository', async () => {

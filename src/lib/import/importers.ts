@@ -4,13 +4,14 @@ import { Directory, File } from 'expo-file-system';
 import type { ResolvedSharePayload } from 'expo-sharing';
 import { Platform } from 'react-native';
 
-import { fileNameFromUrl, parseGitHubRepo, rawUrlFor, repoApiUrl } from '@/shared/github';
+import { fileNameFromUrl, parseGitHubFile, parseGitHubRepo, rawUrlFor, repoApiUrl } from '@/shared/github';
 import { childPath, homeForSingleDoc } from '@/shared/library-rules';
 import { extractMeta } from '@/shared/md-meta';
 import { isDocName, safeFileName, stripExtension } from '@/shared/paths';
 import { looksLikeZip } from '@/shared/zip-plan';
 
 import { downloadRepoZip, fetchPrivateFile, githubFetch, notFoundMessage } from '../github';
+import { githubAccount } from '../github-token';
 import { ensureFolder, freeChildName } from '../library-fs';
 import { recordLinkSource, recordRepoSource } from '../sources';
 import { dirAt, libraryRoot } from '../storage';
@@ -213,7 +214,12 @@ async function fetchText(url: string, page: string): Promise<string> {
   }
   // A file in a private repository says "not found" to everyone without a token.
   const text = response.ok ? await response.text() : await fetchPrivateFile(page).catch((err: Error) => Promise.reject(new ImportError(err.message)));
-  if (text === null) throw new ImportError(`The server answered ${response.status}. Is the link public?`);
+  if (text === null) {
+    if (response.status === 404 && parseGitHubFile(page)) {
+      throw new ImportError(notFoundMessage('that file', { signedIn: !!(await githubAccount()), refused: false }));
+    }
+    throw new ImportError(`The server answered ${response.status}. Is the link public?`);
+  }
   if (text.length > 8 * 1024 * 1024) throw new ImportError('That file is too large to read comfortably (over 8 MB).');
   if (/^\s*<!doctype html|^\s*<html[\s>]/i.test(text)) {
     throw new ImportError('That link is a web page, not a Markdown file. Try the link to the raw file.');

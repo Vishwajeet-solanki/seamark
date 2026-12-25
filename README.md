@@ -13,7 +13,7 @@ Every document opens with diagrams drawn, code coloured, maths typeset and your 
 ![React Native 0.88](https://img.shields.io/badge/React_Native-0.88-61DAFB?logo=react&logoColor=black)
 ![TypeScript 6](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
 ![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20Android%20%7C%20Web-0B5F78)
-![Tests](https://img.shields.io/badge/tests-247%20passing%20with%20vitest-6E9F18?logo=vitest&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-249%20passing%20with%20vitest-6E9F18?logo=vitest&logoColor=white)
 ![Privacy](https://img.shields.io/badge/no%20account%20·%20no%20ads%20·%20no%20tracking-success)
 
 [Features](#features) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Testing](#testing)

@@ -279,7 +279,7 @@ export default function SettingsScreen() {
             />
             <FieldGroup.SectionFooter>
               <Text textStyle={quiet}>
-                Public repositories need nothing. For private ones, add a read-only GitHub token of your own.
+                Public repositories work without this. For private ones, connect Seamark with a read-only key you make on GitHub. The steps are inside.
               </Text>
             </FieldGroup.SectionFooter>
           </FieldGroup.Section>
