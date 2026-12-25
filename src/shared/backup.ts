@@ -1,12 +1,13 @@
 import { isHighlightColor, type Highlight } from './annotations';
+import type { Review, StudyDay } from './study';
 
 /**
  * A whole-library backup is an ordinary ZIP of the library's folders with one
  * extra file beside them, seamark-backup.json, holding what lives in the
  * database rather than in files: favourites, reading positions, highlights
- * and notes, and where imports came from. Importing that ZIP into Seamark
- * (on this phone or a new one) restores all of it; any other app just sees
- * the folders. Pure.
+ * and notes, study progress, and where imports came from. Importing that ZIP
+ * into Seamark (on this phone or a new one) restores all of it; any other app
+ * just sees the folders. Pure.
  */
 
 export const BACKUP_FILE = 'seamark-backup.json';
@@ -41,6 +42,9 @@ export interface BackupRecords {
   reading: BackupReading[];
   highlights: Highlight[];
   sources: BackupSource[];
+  /** How well each flashcard is known, and the days studied (backups from before studying have neither). */
+  reviews: Review[];
+  studyDays: StudyDay[];
 }
 
 export interface BackupManifest extends BackupRecords {
@@ -48,15 +52,18 @@ export interface BackupManifest extends BackupRecords {
   version: 1;
   createdAt: string;
   documents: number;
+  // Empty folders: the archive's files don't show them. (Older backups don't list any.)
+  folders: string[];
 }
 
-export function makeManifest(records: BackupRecords, documents: number, now = new Date()): BackupManifest {
-  return { format: FORMAT, version: 1, createdAt: now.toISOString(), documents, ...records };
+export function makeManifest(records: BackupRecords, documents: number, folders: string[] = [], now = new Date()): BackupManifest {
+  return { format: FORMAT, version: 1, createdAt: now.toISOString(), documents, folders, ...records };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+const count = (v: unknown) => Math.max(0, Math.round(num(v)));
 
 /** Reads a manifest, dropping anything malformed. Null when the text is not a Seamark backup at all. */
 export function parseManifest(text: string): BackupManifest | null {
@@ -73,6 +80,7 @@ export function parseManifest(text: string): BackupManifest | null {
     version: 1,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '',
     documents: num(raw.documents),
+    folders: Array.isArray(raw.folders) ? raw.folders.filter(isString) : [],
     favorites: list('favorites')
       .filter((f) => isString(f.path))
       .map((f) => ({ path: f.path as string, addedAt: num(f.addedAt, Date.now()) })),
@@ -111,6 +119,24 @@ export function parseManifest(text: string): BackupManifest | null {
         addedAt: num(s.addedAt, Date.now()),
         updatedAt: typeof s.updatedAt === 'number' ? s.updatedAt : null,
       })),
+    reviews: list('reviews')
+      .filter((r) => isString(r.path) && isString(r.card) && num(r.stability) > 0)
+      .map((r) => ({
+        path: r.path as string,
+        card: r.card as string,
+        due: Math.round(num(r.due)),
+        stability: num(r.stability),
+        difficulty: Math.min(10, Math.max(1, num(r.difficulty, 5))),
+        reps: count(r.reps),
+        lapses: count(r.lapses),
+        last: Math.round(num(r.last)),
+        introduced: Math.round(num(r.introduced)),
+        suspended: r.suspended === true,
+        updatedAt: num(r.updatedAt, Date.now()),
+      })),
+    studyDays: list('studyDays')
+      .filter((d) => num(d.day) > 0)
+      .map((d) => ({ day: Math.round(num(d.day)), answered: count(d.answered), recalled: count(d.recalled), introduced: count(d.introduced) })),
   };
 }
 
@@ -130,6 +156,8 @@ export function remapRecords(records: BackupRecords, map: (path: string) => stri
     reading: move(records.reading),
     highlights: move(records.highlights),
     sources: move(records.sources.filter((s) => s.kind !== 'linked')),
+    reviews: move(records.reviews),
+    studyDays: records.studyDays,
   };
 }
 

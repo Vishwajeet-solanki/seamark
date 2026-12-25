@@ -1,9 +1,11 @@
 import type { Element } from 'hast';
 import { toString } from 'hast-util-to-string';
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown';
 
-import { useReader } from '../context';
+import type { EmbeddedNote } from '@/shared/embeds';
+
+import { ReaderContext, TaskContext, useReader } from '../context';
 import { rehypePlugins, remarkPlugins, remarkRehypeOptions } from '../pipeline';
 import { CodeBlock } from './code-block';
 import { Diagram } from './diagram';
@@ -11,19 +13,22 @@ import { Diagram } from './diagram';
 interface ArticleProps {
   markdown: string;
   foldAnswers: boolean;
+  /** A note shown inside another document. */
+  embedded?: boolean;
 }
 
 /**
  * Link addresses kept as written: react-markdown's usual web and mail ones,
- * plus `wiki:` ([[wiki links]], resolved by the app) and `tel:`.
+ * plus `wiki:` and `tag:` ([[wiki links]] and #tags, resolved by the app) and
+ * `tel:`.
  */
 function urlTransform(url: string): string {
-  return /^(wiki|tel):/i.test(url) ? url : defaultUrlTransform(url);
+  return /^(wiki|tag|tel):/i.test(url) ? url : defaultUrlTransform(url);
 }
 
 /** The document body: Markdown → React through Seamark's pipeline and components. */
-export function Article({ markdown, foldAnswers }: ArticleProps) {
-  const rehype = useMemo(() => rehypePlugins({ foldAnswers }), [foldAnswers]);
+export function Article({ markdown, foldAnswers, embedded = false }: ArticleProps) {
+  const rehype = useMemo(() => rehypePlugins({ foldAnswers, embedded }), [foldAnswers, embedded]);
   return (
     <Markdown
       remarkPlugins={remarkPlugins}
@@ -112,8 +117,63 @@ function Img({ node: _node, src, alt, ...rest }: WithNode<ComponentProps<'img'>>
   return <img {...rest} src={resolved} alt={alt ?? ''} loading="lazy" decoding="async" data-src={raw} />;
 }
 
+/** The address of the note a paragraph embeds (see remark-wiki-links), or null. */
+function embedIn(node: Element | undefined): string | null {
+  const only = node?.children.length === 1 ? node.children[0] : null;
+  if (only?.type !== 'element' || only.tagName !== 'a') return null;
+  const classes = only.properties.className;
+  return Array.isArray(classes) && classes.includes('wiki-embed') ? String(only.properties.href ?? '') : null;
+}
+
+function Paragraph({ node, ...props }: WithNode<ComponentProps<'p'>>) {
+  const { embeds } = useReader();
+  const href = embedIn(node);
+  const note = href ? embeds[href] : undefined;
+  // No such note, or one that can't be shown here: the link to it.
+  return href && note ? <Embed href={href} note={note} /> : <p {...props} />;
+}
+
+/** Another note, shown in place. Its links and images are its own (`data-from`). */
+function Embed({ href, note }: { href: string; note: EmbeddedNote }) {
+  const reader = useReader();
+  const inner = useMemo(() => ({ ...reader, assets: note.assets, embeds: note.embeds }), [reader, note]);
+  return (
+    <aside className="embed">
+      <a className="embed-title" href={href}>
+        {note.title}
+      </a>
+      <div className="embed-body" data-from={note.path}>
+        <ReaderContext value={inner}>
+          <TaskContext value={null}>
+            <Article markdown={note.markdown} foldAnswers={reader.foldAnswers} embedded />
+          </TaskContext>
+        </ReaderContext>
+      </div>
+    </aside>
+  );
+}
+
+/** A checklist box: ticking it changes the document. Elsewhere it only shows its state. */
+function Checkbox({ node, ...props }: WithNode<ComponentProps<'input'>>) {
+  const tasks = useContext(TaskContext);
+  const line = node?.properties.dataLine;
+  if (!tasks || props.type !== 'checkbox' || typeof line !== 'number') return <input {...props} />;
+  const checked = tasks.changed[line] ?? !!props.checked;
+  return (
+    <input
+      type="checkbox"
+      className="task"
+      checked={checked}
+      onChange={(event) => tasks.toggle(line, event.target.checked)}
+      aria-label={checked ? 'Done' : 'To do'}
+    />
+  );
+}
+
 const COMPONENTS: Components = {
   pre: PreBlock,
   table: Table,
   img: Img,
+  p: Paragraph,
+  input: Checkbox,
 };

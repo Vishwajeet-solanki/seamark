@@ -23,7 +23,7 @@ Tap **+** in the Library, or inside any folder, to add things right there:
 - **Folder (a copy)**: a whole folder of documents and their images, keeping its structure.
 - **Link a phone folder** (Android): see *Linked folders* below.
 - **ZIP archive or backup**: a zipped folder, unpacked with every sub-folder exactly where it was. A Seamark backup is restored instead.
-- **GitHub repository**: paste \`owner/repo\`, or a link to a folder on GitHub. Seamark downloads its Markdown and images.
+- **GitHub repository**: paste \`owner/repo\`, or a link to a folder on GitHub. Seamark downloads its Markdown and images. For private ones, see *Private repositories* below.
 - **Link**: the address of a single Markdown file. GitHub and GitLab file pages are turned into raw files for you.
 - **Clipboard**: Markdown you have copied.
 
@@ -31,7 +31,11 @@ Single documents added at the top of the Library go into **Unclassified**, so th
 
 ## Keep imports up to date
 
-Seamark remembers where a GitHub folder or a downloaded link came from. Choose **Check for updates** in the folder's **…** menu (or the document's menu) to bring it up to date: new and changed documents come in, removed ones go, and your highlights and reading positions stay. If you edited a document in Seamark and it also changed at the source, Seamark asks which version to keep. **Settings › Imports and linked folders** checks everything at once. Importing the same repository again offers to update the copy you have instead.
+Seamark remembers where a GitHub folder or a downloaded link came from. Choose **Check for updates** in the folder's **…** menu (or the document's menu) to bring it up to date: new and changed documents come in, removed ones go, and your highlights and reading positions stay. If you edited a document in Seamark and it also changed at the source, Seamark asks which version to keep. **Settings › Imports and linked folders** checks everything at once. Importing the same repository again offers to update the copy you have instead. Ticking a checklist doesn’t count as an edit: your ticks are carried over to the new version.
+
+## Private repositories
+
+Public repositories need nothing. For private ones, add a GitHub token of your own in **Settings › GitHub**: create a fine-grained token on GitHub, choose the repositories to share, and give it “Contents: Read-only”. It also lets Seamark check for updates more often. The token is kept in your phone’s secure storage, left out of backups, and sent only to GitHub.
 
 ## Linked folders
 
@@ -39,7 +43,9 @@ On Android, **Link a phone folder** follows a folder elsewhere on your phone, su
 
 ## Back up and move to a new phone
 
-**Settings › Back up the library** (or **…** in the Library) packs every folder into one ZIP, with your highlights, notes, favourites and reading positions. Save it to a folder or share it anywhere. On a new phone, add that ZIP with **+ › ZIP archive or backup** to restore everything. **Export as ZIP** in a folder's menu packs just that folder.
+**Settings › Back up the library** (or **…** in the Library) packs every folder into one ZIP, with your highlights, notes, flashcards’ progress, favourites and reading positions. Save it to a folder or share it anywhere. On a new phone, add that ZIP with **+ › ZIP archive or backup** to restore everything. **Export as ZIP** in a folder's menu packs just that folder.
+
+Your library is only on this phone, so the Library reminds you when a backup is due. **Settings › Backup** shows when the last one was made and sets how often to be reminded, or never.
 
 ## From other apps
 
@@ -52,7 +58,7 @@ On Android, **Link a phone folder** follows a folder elsewhere on your phone, su
 Long-press a document or folder in the Library:
 
 - **Rename** it. A document keeps its extension; its title still comes from its contents.
-- **Move to…** any folder, at any depth. A folder moves with everything inside it, and reading positions, favourites and notes come along.
+- **Move to…** any folder, at any depth. A folder moves with everything inside it, and highlights, notes, flashcards, favourites and reading positions come along. Links to it still open, and pictures it left behind are found by name.
 - **New folder inside** a folder, **edit**, **favourite** or **share** a document, or **delete** either.
 - **Search in this folder** looks only there, and in the folders inside it.
 
@@ -60,7 +66,7 @@ Inside a folder, **…** does the same for the folder itself.
 
 ## Find things
 
-The **Search** tab searches titles, headings, text and code across the library. With nothing typed, it lists your documents' **tags** (from their frontmatter); tap one to see every document carrying it. Tags at the top of a document open that list too.
+The **Search** tab searches titles, headings, text and code across the library, and your highlights and notes. It also finds words inside Chinese and Japanese text. With nothing typed, it lists your documents' **tags**; tap one to see every document carrying it. Tags come from a document's frontmatter and from \`#tags\` written in its text, and tapping one in a document opens that list too.
 
 ## Reading
 
@@ -69,9 +75,10 @@ The **Search** tab searches titles, headings, text and code across the library. 
 - **Find** searches the document and steps through every match.
 - Seamark remembers where you stopped in every document. **Continue reading** in the Library takes you back.
 - Numbered files and folders read like a book: **Previous** and **Next** at the end of each document follow the folder's order.
-- Links between documents open the linked document, even links written for a website. Obsidian-style \`[[wiki links]]\` work too, and the end of each document lists the documents **linked from** it.
+- Links between documents open the linked document, even links written for a website. Obsidian-style \`[[wiki links]]\` work too, \`![[a note]]\` on a line of its own shows that note in place, and the end of each document lists the documents **linked from** it.
+- Tap the box of a **checklist** item to tick it. The tick is saved in the document, and in the phone folder it came from if that is linked.
 - Wide tables have an **Expand** button: open them full screen and pinch to zoom.
-- **Read aloud** (in the **…** menu) reads the document with your phone's voice, paragraph by paragraph, from where you are. Skip, pause and change the speed from the bar at the bottom.
+- **Read aloud** (in the **…** menu) reads the document with your phone's voice, paragraph by paragraph, from where you are, in the document's own language when your phone has a voice for it. Skip, pause and change the speed from the bar at the bottom; Seamark remembers the speed.
 - **Export as PDF** prints the document, with every diagram drawn, to a PDF you can share.
 - On a tablet or an unfolded foldable, the Library and the document sit side by side.
 
@@ -82,9 +89,30 @@ The **Search** tab searches titles, headings, text and code across the library. 
 
 Select text in a document from your library, then pick a colour from the bar at the bottom of the screen, or **Note** to write about it. Tap a highlight to change its colour, add a note or delete it. **Notes and highlights** in the **…** menu lists them all in reading order. Tap one to go to it, or share them all as Markdown. Highlights stay in place when the document changes, and come back with a backup.
 
+**All notes and highlights**, in the Library's **…** menu and the Study tab, gathers them from every document. Search them, show one colour or one folder, and share what you see as Markdown.
+
+## Study
+
+The **Study** tab turns what you read into flashcards and brings each one back just before you would forget it. Everything happens on your phone. Cards come from:
+
+- **Questions with their answers** in your documents: a **Question:** and an **Answer:** in bold, \`Q:\` and \`A:\`, a heading that asks a question, or an Obsidian \`[!question]\` callout.
+- **Your highlights**: a few words become a gap to fill in their sentence, and a highlight with a note asks you the note.
+
+\`\`\`md title="A card in a document"
+> **Question:** What does TTL stand for?
+>
+> **Answer:** Time to live.
+\`\`\`
+
+Think of the answer, tap **Show answer**, then say how it went: **Again**, **Hard**, **Good** or **Easy**. Under each button is when the card would come back. A tap on the wrong one can be undone.
+
+Each folder at the top of the Library is a deck. **Study its flashcards** in the **…** menu of a folder or a document goes over just those. The **…** menu of a card opens it in its document or takes it out for good. **Settings › Study** sets how many new cards to learn a day, and whether highlights make cards.
+
 ## Edit and write
 
 **Edit** in a document's **…** menu opens its Markdown, with buttons for headings, bold, italic, lists, checklists, quotes, code and links. **+ › New note** starts a fresh document. Saving updates the library straight away.
+
+Seamark keeps a draft while you write. If the app closes before you save, the Library shows what is unsaved, and opening the document in the editor again offers to carry on.
 
 ## Privacy
 
@@ -131,10 +159,13 @@ $$
 >
 > **Answer:** It becomes a callout, and an **Answer:** paragraph folds away until you tap it.
 
-GitHub alerts are callouts too:
+GitHub alerts and Obsidian callouts work too, with their own titles, and folded when the type is followed by \`-\`:
 
 > [!NOTE]
 > Frontmatter, the \`---\` block some documents open with, becomes the document's title, summary and tags.
+
+> [!tip]- Tap to open this one
+> Every type of Obsidian callout has its colour here.
 
 - [x] Read this guide
 - [ ] Add your first document

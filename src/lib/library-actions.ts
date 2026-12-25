@@ -7,6 +7,7 @@ import { useBusy } from '@/stores/busy';
 import { useLibrary } from '@/stores/library';
 import { toast } from '@/stores/toast';
 
+import { backupMade } from './backup-state';
 import { getSource } from './db';
 import { exportArchive, saveArchiveToFolder, type ExportedArchive } from './export';
 import { syncLinkedFolder, unlinkFolder } from './linked';
@@ -125,6 +126,22 @@ export function confirmUnlink(path: string, title: string) {
   );
 }
 
+function recordBackup() {
+  backupMade();
+  useLibrary.getState().touch();
+}
+
+/**
+ * The share sheet doesn't say whether anything was saved or sent, and a
+ * backup that never happened must not quieten the reminder: so ask.
+ */
+function askIfBackedUp() {
+  Alert.alert('Is your backup saved?', 'Seamark can’t see where a shared file went. Say yes once the copy is somewhere safe.', [
+    { text: 'Not yet', style: 'cancel' },
+    { text: 'Yes, it’s saved', onPress: recordBackup },
+  ]);
+}
+
 /**
  * Exports a folder ("" = the whole library, as a backup with notes and
  * reading positions) as a ZIP, then offers where it goes: the share sheet, or
@@ -145,6 +162,7 @@ export async function exportFolder(folder: string) {
   const share = async () => {
     try {
       await shareArchive(archive);
+      if (!folder) askIfBackedUp();
     } catch (err) {
       toast(message(err), 'error');
     }
@@ -162,7 +180,11 @@ export async function exportFolder(folder: string) {
         icon: 'download',
         onPress: () =>
           void saveArchiveToFolder(archive)
-            .then((where) => where && toast(`Saved to “${where}”`, 'success'))
+            .then((where) => {
+              if (!where) return;
+              if (!folder) recordBackup();
+              toast(`Saved to “${where}”`, 'success');
+            })
             .catch((err) => toast(`Couldn’t save: ${message(err)}`, 'error')),
       },
       { label: 'Share…', icon: 'share', onPress: () => void share() },

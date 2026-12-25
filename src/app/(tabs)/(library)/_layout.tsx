@@ -21,7 +21,16 @@ function ReadingPane({ chrome }: { chrome: Chrome }) {
       </View>
     );
   }
-  return <ReaderView key={`${selected.path}:${selected.nonce}`} path={selected.path} anchor={selected.anchor} q={selected.q} embedded />;
+  return (
+    <ReaderView
+      key={`${selected.path}:${selected.nonce}`}
+      path={selected.path}
+      anchor={selected.anchor}
+      q={selected.q}
+      highlight={selected.highlight}
+      embedded
+    />
+  );
 }
 
 /**

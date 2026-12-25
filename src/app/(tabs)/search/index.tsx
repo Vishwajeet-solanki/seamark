@@ -3,11 +3,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
-import { MARK_END, MARK_START, searchDocs, tagCounts, type SearchHit } from '@/lib/db';
+import { NoteRow } from '@/components/library/note-row';
+import { allHighlights, docTitles, MARK_END, MARK_START, searchDocs, tagCounts, type SearchHit } from '@/lib/db';
 import { folderTitle } from '@/lib/library';
+import { countNotes, groupNotes } from '@/shared/all-notes';
+import { isSearchable } from '@/shared/cjk';
 import { prettifyName } from '@/shared/order';
 import type { TagCount } from '@/shared/tags';
 import { useLibrary } from '@/stores/library';
+import { useReaderSession } from '@/stores/reader-session';
 import { useChrome, type Chrome } from '@/theme/chrome';
 
 /** "…the \u0001stampede\u0002 can take…" → text runs with the matches emphasised. */
@@ -42,7 +46,19 @@ function breadcrumb(folder: string): string {
  * documents show up: see "Reading the library during render" in src/lib/library.ts.
  */
 function readHits(query: string, scope: string, _version: number): SearchHit[] {
-  return query.length >= 2 ? searchDocs(query, 60, scope) : [];
+  return isSearchable(query) ? searchDocs(query, 60, scope) : [];
+}
+
+const NOTES_SHOWN = 3;
+
+// Highlights and notes with the same words; `notesVersion` follows changes to them.
+function readNoteHits(query: string, scope: string, _version: number, _notesVersion: number) {
+  if (Platform.OS === 'web' || !isSearchable(query)) return { total: 0, first: [] };
+  const titles = docTitles();
+  // Only what can be opened: a note's document may be gone for the moment.
+  const groups = groupNotes(allHighlights(), titles, { query, folder: scope, titles: false }).filter((g) => g.here);
+  const first = groups.flatMap((g) => g.items.map((highlight) => ({ highlight, title: g.title }))).slice(0, NOTES_SHOWN);
+  return { total: countNotes(groups), first };
 }
 
 /** The library's tags, most used first (same `version` rule as above). */
@@ -69,6 +85,8 @@ export default function SearchScreen() {
   }, [input]);
 
   const hits = useMemo<SearchHit[]>(() => readHits(query, scope, version), [query, scope, version]);
+  const notesVersion = useReaderSession((s) => s.notesVersion);
+  const notes = useMemo(() => readNoteHits(query, scope, version, notesVersion), [query, scope, version, notesVersion]);
   const tags = useMemo(() => readTags(version), [version]);
   const scopeTitle = useMemo(() => readScopeTitle(scope, version), [scope, version]);
 
@@ -110,13 +128,13 @@ export default function SearchScreen() {
   const empty =
     Platform.OS === 'web' ? (
       <Text style={[styles.empty, { color: chrome.secondary }]}>Search covers the library in the iOS and Android apps.</Text>
-    ) : query.length < 2 ? (
+    ) : !isSearchable(query) ? (
       <View>
         <View style={styles.emptyWrap}>
           <Icon name="search" size={34} color={chrome.tertiary} />
           <Text style={[styles.emptyTitle, { color: chrome.text }]}>{scope ? `Search “${scopeTitle}”` : 'Search every document'}</Text>
           <Text style={[styles.empty, { color: chrome.secondary }]}>
-            Titles, headings, text and code{scope ? ' in this folder and the folders inside it' : ' across your whole library'}. Results open at the first match.
+            Titles, headings, text, code and your notes{scope ? ' in this folder and the folders inside it' : ' across your whole library'}. Results open at the first match.
           </Text>
         </View>
         {scope ? null : tagCloud}
@@ -151,6 +169,34 @@ export default function SearchScreen() {
         ListHeaderComponent={
           <View>
             {scopeChip}
+            {notes.total ? (
+              <View style={styles.notes}>
+                <View style={styles.notesHead}>
+                  <Text style={[styles.count, { color: chrome.secondary }]}>In your notes</Text>
+                  {notes.total > notes.first.length ? (
+                    <Pressable
+                      onPress={() => router.push({ pathname: '/all-notes', params: { q: query } })}
+                      accessibilityRole="button"
+                      hitSlop={8}>
+                      <Text style={[styles.seeAll, { color: chrome.tint }]}>See all {notes.total}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                {notes.first.map(({ highlight, title }) => (
+                  <View key={highlight.id} style={[styles.noteCard, { backgroundColor: chrome.card }]}>
+                    <Text style={[styles.where, styles.noteWhere, { color: chrome.tint }]} numberOfLines={1}>
+                      {title}
+                    </Text>
+                    <NoteRow
+                      highlight={highlight}
+                      chrome={chrome}
+                      lines={2}
+                      onPress={() => router.push({ pathname: '/read', params: { path: highlight.path, highlight: highlight.id } })}
+                    />
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {hits.length ? (
               <Text style={[styles.count, { color: chrome.secondary }]}>
                 {hits.length === 60 ? '60+' : hits.length} result{hits.length === 1 ? '' : 's'}
@@ -158,7 +204,7 @@ export default function SearchScreen() {
             ) : null}
           </View>
         }
-        ListEmptyComponent={empty}
+        ListEmptyComponent={notes.total ? undefined : empty}
         renderItem={({ item }) => (
           <Pressable
             onPress={() => router.push({ pathname: '/read', params: { path: item.path, q: query } })}
@@ -181,6 +227,11 @@ export default function SearchScreen() {
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingBottom: 120, gap: 10 },
   count: { fontSize: 13, fontWeight: '600', paddingHorizontal: 4, paddingTop: 6, paddingBottom: 2 },
+  notes: { gap: 8, paddingBottom: 8 },
+  notesHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  seeAll: { fontSize: 14, fontWeight: '600', paddingHorizontal: 4 },
+  noteCard: { borderRadius: 16, overflow: 'hidden' },
+  noteWhere: { paddingHorizontal: 16, paddingTop: 12, marginBottom: -4 },
   hit: { borderRadius: 16, padding: 14, gap: 4 },
   where: { fontSize: 12, fontWeight: '700', letterSpacing: 0.3 },
   title: { fontSize: 16, fontWeight: '600', lineHeight: 21 },

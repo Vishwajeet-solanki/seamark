@@ -8,6 +8,9 @@ import { visit } from 'unist-util-visit';
  *   > [!WARNING]                      GitHub alerts
  *   > Back up first.
  *
+ *   > [!question]- Why **two** keys?  Obsidian callouts: any type, a title of
+ *   > One to read, one to write.      their own, folded (-) or unfolded (+)
+ *
  *   > **Pause and think:** …          a bold label opening the quote
  *   >
  *   > **Answer:** …                   …optionally folded behind "Show answer"
@@ -31,15 +34,45 @@ export interface CalloutOptions {
   foldAnswers: boolean;
 }
 
-const ALERT = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\r?\n)?/i;
+const ALERT = /^\s*\[!([a-z][\w -]{0,40})\]([+-]?)[ \t]*/i;
 
-const ALERT_TITLES: Record<string, string> = {
-  note: 'Note',
-  tip: 'Tip',
-  important: 'Important',
-  warning: 'Warning',
-  caution: 'Caution',
+/** GitHub's five types and Obsidian's, by how they are coloured. Any other type is a note with that name. */
+const ALERT_KINDS: Record<string, CalloutKind> = {
+  note: 'note',
+  info: 'note',
+  todo: 'note',
+  tip: 'tip',
+  hint: 'tip',
+  success: 'tip',
+  check: 'tip',
+  done: 'tip',
+  important: 'important',
+  warning: 'warning',
+  attention: 'warning',
+  caution: 'caution',
+  danger: 'caution',
+  error: 'caution',
+  bug: 'caution',
+  failure: 'caution',
+  fail: 'caution',
+  missing: 'caution',
+  question: 'question',
+  help: 'question',
+  faq: 'question',
+  abstract: 'summary',
+  summary: 'summary',
+  tldr: 'summary',
+  quote: 'summary',
+  cite: 'summary',
+  example: 'example',
 };
+
+const ALERT_TITLES: Record<string, string> = { faq: 'FAQ', tldr: 'TL;DR', todo: 'To do' };
+
+function alertTitle(type: string): string {
+  const words = type.replace(/[-_]+/g, ' ').trim();
+  return ALERT_TITLES[type] ?? `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
 
 const FOLDS: Record<string, string> = {
   answer: 'Show answer',
@@ -89,27 +122,50 @@ function transform(quote: Element, options: CalloutOptions): Element | null {
   if (first?.tagName === 'p') {
     const alert = takeAlertMarker(first);
     if (alert) {
-      const children = withoutEmptyParagraphs(quote.children);
-      return callout(alert as CalloutKind, ALERT_TITLES[alert]!, options.foldAnswers ? fold(children) : children);
+      const body = withoutEmptyParagraphs(quote.children);
+      const own = alert.title.length > 0;
+      return callout(
+        ALERT_KINDS[alert.type] ?? 'note',
+        own ? alert.title : [text(alertTitle(alert.type))],
+        options.foldAnswers ? fold(body) : body,
+        { own, folding: alert.folding },
+      );
     }
     const lead = leadLabel(first);
     if (lead && !FOLDS[lead.key]) {
       removeLead(first);
       const children = withoutEmptyParagraphs(quote.children);
-      return callout(calloutKind(lead.label), lead.label, options.foldAnswers ? fold(children) : children);
+      return callout(calloutKind(lead.label), [text(lead.label)], options.foldAnswers ? fold(children) : children);
     }
   }
   if (options.foldAnswers) quote.children = fold(quote.children);
   return null;
 }
 
-function callout(kind: CalloutKind, title: string, children: ElementContent[]): Element {
+function callout(
+  kind: CalloutKind,
+  title: ElementContent[],
+  children: ElementContent[],
+  { own = false, folding = '' }: { own?: boolean; folding?: string } = {},
+): Element {
+  // Nothing under the title: nothing to fold.
+  const folds = folding !== '' && children.some((c) => c.type === 'element');
   return {
     type: 'element',
-    tagName: 'aside',
-    properties: { className: ['callout', `callout-${kind}`], dataKind: kind },
+    tagName: folds ? 'details' : 'aside',
+    properties: {
+      className: ['callout', `callout-${kind}`],
+      dataKind: kind,
+      ...(folds && folding === '+' ? { open: true } : {}),
+    },
     children: [
-      { type: 'element', tagName: 'p', properties: { className: ['callout-title'] }, children: [text(title)] },
+      {
+        type: 'element',
+        tagName: folds ? 'summary' : 'p',
+        // A title the author wrote is a sentence, not a label: it isn't set in capitals.
+        properties: { className: own ? ['callout-title', 'callout-own-title'] : ['callout-title'] },
+        children: title,
+      },
       ...children,
     ],
   };
@@ -176,15 +232,41 @@ function removeLead(p: Element) {
   if (p.children[0]?.type === 'element' && (p.children[0] as Element).tagName === 'br') p.children.shift();
 }
 
-function takeAlertMarker(p: Element): string | null {
+interface Alert {
+  type: string;
+  /** "-" folded, "+" foldable but open, "" neither. */
+  folding: string;
+  /** The rest of the marker's line, when the author gave the callout a title. */
+  title: ElementContent[];
+}
+
+/** Takes `[!type]- Title` off the front of a quote's first paragraph. */
+function takeAlertMarker(p: Element): Alert | null {
   const head = p.children[0];
   if (head?.type !== 'text') return null;
   const match = ALERT.exec(head.value);
   if (!match) return null;
   head.value = head.value.slice(match[0].length);
-  if (!head.value) p.children.shift();
-  if (p.children[0]?.type === 'element' && (p.children[0] as Element).tagName === 'br') p.children.shift();
-  return match[1]!.toLowerCase();
+
+  const title: ElementContent[] = [];
+  while (p.children.length) {
+    const child = p.children.shift()!;
+    if (child.type === 'element' && child.tagName === 'br') break;
+    if (child.type !== 'text') {
+      title.push(child);
+      continue;
+    }
+    const newline = child.value.indexOf('\n');
+    const line = newline < 0 ? child.value : child.value.slice(0, newline).trimEnd();
+    if (line) title.push(text(line));
+    if (newline < 0) continue;
+    const after = child.value.slice(newline + 1);
+    if (after) p.children.unshift(text(after));
+    break;
+  }
+  const next = p.children[0];
+  if (next?.type === 'text') next.value = next.value.replace(/^\s+/, '');
+  return { type: match[1]!.trim().toLowerCase(), folding: match[2]!, title };
 }
 
 function withoutEmptyParagraphs(children: ElementContent[]): ElementContent[] {

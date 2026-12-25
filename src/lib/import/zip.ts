@@ -8,6 +8,7 @@ import { planZipImport } from '@/shared/zip-plan';
 
 import { findManifest, restoreBackup } from '../export';
 import { freeChildName } from '../library-fs';
+import { dirAt } from '../storage';
 import { ImportError, isImportable, writeLibraryFile, type ImportResult } from './common';
 
 const MAX_ENTRY = 20 * 1024 * 1024;
@@ -26,10 +27,14 @@ export interface UnzipOptions {
   allowRestore?: boolean;
 }
 
-/** The archive's entries Seamark keeps (documents, images, a backup's manifest), by safe path. */
-export function readZipEntries(bytes: Uint8Array): { entries: Map<string, Uint8Array>; skipped: number } {
+/**
+ * The archive's entries Seamark keeps (documents, images, a backup's manifest), by safe path.
+ * `tooBig` lists the ones it would have kept but left packed, over the size limits.
+ */
+export function readZipEntries(bytes: Uint8Array): { entries: Map<string, Uint8Array>; skipped: number; tooBig: string[] } {
   let skipped = 0;
   let total = 0;
+  const tooBig: string[] = [];
   let raw: Record<string, Uint8Array>;
   try {
     raw = unzipSync(bytes, {
@@ -39,7 +44,10 @@ export function readZipEntries(bytes: Uint8Array): { entries: Map<string, Uint8A
         const wanted = !!safe && (isImportable(safe) || basename(safe) === BACKUP_FILE);
         const keep = wanted && file.originalSize <= MAX_ENTRY && total + file.originalSize <= MAX_TOTAL;
         if (keep) total += file.originalSize;
-        else skipped++;
+        else {
+          skipped++;
+          if (wanted && safe) tooBig.push(safe);
+        }
         return keep;
       },
     });
@@ -51,7 +59,7 @@ export function readZipEntries(bytes: Uint8Array): { entries: Map<string, Uint8A
     const safe = safeRelativePath(name);
     if (safe) entries.set(safe, data);
   }
-  return { entries, skipped };
+  return { entries, skipped, tooBig };
 }
 
 /**
@@ -84,11 +92,18 @@ export function importZipBytes(
   const folder = childPath(into, freeChildName(into, plan.folderName));
   const docs: string[] = [];
   const fingerprints: Record<string, string> = {};
-  for (const { entry, path } of plan.files) {
-    const data = files.get(entry)!;
-    writeLibraryFile(`${folder}/${path}`, data);
-    fingerprints[path] = hashBytes(data);
-    if (isDocName(path)) docs.push(`${folder}/${path}`);
+  try {
+    for (const { entry, path } of plan.files) {
+      const data = files.get(entry)!;
+      writeLibraryFile(`${folder}/${path}`, data);
+      fingerprints[path] = hashBytes(data);
+      if (isDocName(path)) docs.push(`${folder}/${path}`);
+    }
+  } catch (err) {
+    // Out of space, or an archive that contradicts itself: don't leave half of it behind.
+    const made = dirAt(folder);
+    if (made.exists) made.delete();
+    throw err;
   }
   return { docs, folder, skipped, fingerprints };
 }

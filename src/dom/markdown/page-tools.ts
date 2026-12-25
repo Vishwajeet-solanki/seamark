@@ -52,6 +52,9 @@ export async function exportPage(article: HTMLElement, layout: DiagramLayout): P
   }
 
   const copy = article.cloneNode(true) as HTMLElement;
+  // The copy has checklist boxes as they were first drawn; ticks made since are only on the live ones.
+  const boxes = article.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  copy.querySelectorAll('input[type="checkbox"]').forEach((box, i) => box.toggleAttribute('checked', !!boxes[i]?.checked));
   // Tags are buttons in the app; on paper they are just tags.
   copy.querySelectorAll('button.doc-tag').forEach((button) => {
     const tag = document.createElement('span');
@@ -88,7 +91,7 @@ const SPEECH_BLOCK = 'p, li, h1, h2, h3, h4, h5, h6, td, th, dt, dd, figcaption,
 let targets: HTMLElement[] = [];
 
 /** The document's paragraphs (headings, list items, cells…) in reading order, and where the reader is. */
-export function speechScript(article: HTMLElement): SpeechScript {
+export function speechScript(article: HTMLElement): Omit<SpeechScript, 'lang'> {
   const texts = new Map<HTMLElement, string>();
   const order: HTMLElement[] = [];
   const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT, {

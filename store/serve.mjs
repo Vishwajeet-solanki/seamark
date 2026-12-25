@@ -6,6 +6,7 @@
 //   POST /save?name=<file>.png   writes the posted PNG into store/out
 //
 // Usage: node store/serve.mjs <web-export-dir> [port]
+import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';

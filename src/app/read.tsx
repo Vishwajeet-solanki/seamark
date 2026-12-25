@@ -8,7 +8,7 @@ import { ReaderView } from '@/components/reader/reader-view';
  * instead (see the library layout); everything else lives in ReaderView.
  */
 export default function ReadScreen() {
-  const params = useLocalSearchParams<{ path: string; anchor?: string; q?: string }>();
+  const params = useLocalSearchParams<{ path: string; anchor?: string; q?: string; highlight?: string }>();
   const path = params.path ?? '';
-  return <ReaderView key={path} path={path} anchor={params.anchor} q={params.q} />;
+  return <ReaderView key={path} path={path} anchor={params.anchor} q={params.q} highlight={params.highlight} />;
 }

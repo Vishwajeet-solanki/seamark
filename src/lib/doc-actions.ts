@@ -4,12 +4,15 @@ import { Alert } from 'react-native';
 
 import type { SheetAction } from '@/components/action-sheet';
 import { useLibrary } from '@/stores/library';
+import { useSettings } from '@/stores/settings';
+import { useSplitView } from '@/stores/split-view';
 import { toast } from '@/stores/toast';
 
 import { docsUnder, isFavorite, setFavorite, sourceContaining } from './db';
 import { confirmUnlink, exportFolder, syncNow, updateFromSource } from './library-actions';
 import { deleteEntry } from './library-fs';
 import { fileAt } from './storage';
+import { countCards } from './study';
 
 export async function shareFile(path: string, title: string) {
   if (!(await Sharing.isAvailableAsync())) {
@@ -55,6 +58,7 @@ export function confirmDelete(path: string, title: string, isFolder: boolean, af
         onPress: () => {
           try {
             deleteEntry(path);
+            useSplitView.getState().forget(path);
             useLibrary.getState().touch();
             toast('Deleted');
             after?.();
@@ -74,6 +78,7 @@ export interface EntryRoutes {
   edit: (path: string) => void;
   /** Search inside a folder. */
   search: (folder: string) => void;
+  study: (scope: string) => void;
 }
 
 /** "Remove" for a linked folder: the copy goes, the phone folder stays. */
@@ -86,6 +91,7 @@ function confirmRemoveLinked(path: string, title: string, after?: () => void) {
       onPress: () => {
         try {
           deleteEntry(path);
+          useSplitView.getState().forget(path);
           useLibrary.getState().touch();
           toast('Removed');
           after?.();
@@ -112,6 +118,8 @@ export function folderActions(path: string, title: string, go: EntryRoutes, afte
   const actions: SheetAction[] = [];
   if (linkedRoot) actions.push({ label: 'Sync now', icon: 'sync', onPress: () => void syncNow(path) });
   if (imported) actions.push({ label: 'Check for updates', icon: 'update', onPress: () => void updateFromSource(path) });
+  const cards = countCards(path, useSettings.getState().studyHighlights);
+  if (cards) actions.push({ label: `Study its ${cards} flashcard${cards === 1 ? '' : 's'}`, icon: 'study', onPress: () => go.study(path) });
   actions.push({ label: 'Search in this folder', icon: 'search', onPress: () => go.search(path) });
   if (!source || source.kind !== 'linked') actions.push({ label: 'New folder inside', icon: 'newFolder', onPress: () => go.newFolder(path) });
   if (!insideLinked) {

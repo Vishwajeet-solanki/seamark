@@ -121,13 +121,17 @@ describe('backups', () => {
           { path: 'A', kind: 'github', spec: { owner: 'o' }, revision: 'abc', files: {}, addedAt: 1, updatedAt: null },
           { path: 'L', kind: 'linked', spec: { uri: 'content://x' }, revision: null, files: {}, addedAt: 1, updatedAt: null },
         ],
+        reviews: [],
+        studyDays: [],
       },
       1,
+      ['Later'],
       new Date('2026-12-08T00:00:00Z'),
     );
     const parsed = parseManifest(JSON.stringify({ ...manifest, favorites: [...manifest.favorites, { nope: 1 }] }))!;
     expect(parsed.favorites).toEqual([{ path: 'A/a.md', addedAt: 5 }]);
     expect(parsed.highlights[0]).toMatchObject({ id: 'h1', color: 'green', note: 'n' });
+    expect(parsed.folders).toEqual(['Later']);
     expect(parseManifest('{"format":"other"}')).toBeNull();
     expect(parseManifest('not json')).toBeNull();
     expect(BACKUP_FILE).toBe('seamark-backup.json');

@@ -13,13 +13,13 @@ import {
  *
  * Positions are offsets in the page's *reading text*: every text node of the
  * document in order, leaving out controls (copy buttons), diagrams (drawn
- * late, and not reading text) and Seamark's own additions. The same walk
- * turns a selection into a quote and a quote back into a Range.
+ * late, and not reading text), notes embedded from other documents, and
+ * Seamark's own additions. The same walk turns a selection into a quote and a quote back into a Range.
  */
 
 /** Elements whose text is not reading text. */
 const SKIP =
-  'script, style, button, .katex-mathml, .code-head, .diagram, .doc-nav, .doc-links, .smk-selbar, .table-expand, .no-find';
+  'script, style, button, .katex-mathml, .code-head, .diagram, .doc-nav, .doc-links, .smk-selbar, .table-expand, .embed, .no-find';
 
 interface RefLike<T> {
   readonly current: T;

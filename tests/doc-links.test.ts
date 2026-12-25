@@ -23,10 +23,10 @@ const DOCS = [
 
 describe('wiki links', () => {
   it('reads target, heading and shown text', () => {
-    expect(parseWikiInner('Seamark')).toEqual({ target: 'Seamark', heading: null, alias: null });
-    expect(parseWikiInner('Seamark#Plan B|the plan')).toEqual({ target: 'Seamark', heading: 'Plan B', alias: 'the plan' });
-    expect(parseWikiInner('Ideas#^block-1')).toEqual({ target: 'Ideas', heading: null, alias: null });
-    expect(parseWikiInner('#Local heading')).toEqual({ target: '', heading: 'Local heading', alias: null });
+    expect(parseWikiInner('Seamark')).toEqual({ target: 'Seamark', heading: null, block: null, alias: null });
+    expect(parseWikiInner('Seamark#Plan B|the plan')).toEqual({ target: 'Seamark', heading: 'Plan B', block: null, alias: 'the plan' });
+    expect(parseWikiInner('Ideas#^block-1')).toEqual({ target: 'Ideas', heading: null, block: 'block-1', alias: null });
+    expect(parseWikiInner('#Local heading')).toEqual({ target: '', heading: 'Local heading', block: null, alias: null });
   });
 
   it('round-trips through a wiki: address', () => {

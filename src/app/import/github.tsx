@@ -1,8 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SheetForm } from '@/components/sheet-form';
+import { useGitHubAccount } from '@/hooks/use-github-account';
 import { ImportError, importFromGitHub } from '@/lib/import/importers';
 import { folderTitle } from '@/lib/library';
 import { updateFromSource } from '@/lib/library-actions';
@@ -21,6 +22,7 @@ export default function ImportFromGitHub() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const { account } = useGitHubAccount();
   const parsed = parseGitHubRepo(input);
 
   // Imported before: bringing that folder up to date beats a second copy.
@@ -68,7 +70,7 @@ export default function ImportFromGitHub() {
   return (
     <SheetForm
       title="Import from GitHub"
-      description="Seamark downloads a public repository and keeps its Markdown documents and images. Link to a folder to import just that folder."
+      description="Seamark downloads the repository and keeps its Markdown documents and images. Link to a folder to import just that folder."
       value={input}
       onChangeText={setInput}
       onSubmit={submit}
@@ -85,6 +87,13 @@ export default function ImportFromGitHub() {
           ))}
         </View>
       ) : null}
+      {account !== undefined ? (
+        <Pressable onPress={() => router.push('/github-token')} accessibilityRole="button" hitSlop={6}>
+          <Text style={[styles.account, { color: chrome.tint }]}>
+            {account ? `Connected as ${account.login || 'GitHub user'}` : 'Private repository? Add a GitHub token'}
+          </Text>
+        </Pressable>
+      ) : null}
     </SheetForm>
   );
 }
@@ -92,4 +101,5 @@ export default function ImportFromGitHub() {
 const styles = StyleSheet.create({
   examples: { gap: 2 },
   example: { fontSize: 14 },
+  account: { fontSize: 15, fontWeight: '600' },
 });

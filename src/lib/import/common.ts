@@ -4,6 +4,7 @@ import { childPath } from '@/shared/library-rules';
 import { isDocName, isImageName } from '@/shared/paths';
 
 import { ensureFolder, freeChildName } from '../library-fs';
+import { assertPathFits } from '../storage';
 
 /** What an import produced: the documents it added, and the folder they went into (if it made one). */
 export interface ImportResult {
@@ -17,6 +18,9 @@ export interface ImportResult {
 }
 
 export class ImportError extends Error {}
+
+// Folders within folders are followed this far: beyond any real library, short of a folder that contains itself.
+export const MAX_DEPTH = 64;
 
 /** Files an import keeps: documents, and the images documents show. */
 export function isImportable(name: string): boolean {
@@ -39,6 +43,7 @@ export function writeLibraryFile(path: string, content: string | Uint8Array) {
   const dir = ensureFolder(parts.join('/'));
   const file = new File(dir, name);
   if (file.exists) file.delete();
+  else assertPathFits(path);
   file.create({ intermediates: true });
   file.writeSync(content);
 }

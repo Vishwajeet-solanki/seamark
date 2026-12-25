@@ -19,6 +19,7 @@ export function libraryRoutes(router: ReturnType<typeof useRouter>): EntryRoutes
     newFolder: (parent) => router.push({ pathname: '/new-folder', params: { parent } }),
     edit: (path) => router.push({ pathname: '/edit', params: { path } }),
     search: (folder) => router.navigate({ pathname: '/search', params: { scope: folder } }),
+    study: (scope) => router.push({ pathname: '/study-session', params: { scope } }),
   };
 }
 

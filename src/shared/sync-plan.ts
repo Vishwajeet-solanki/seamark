@@ -5,6 +5,8 @@
  * Paths here are relative to the imported folder ("docs/intro.md").
  */
 
+import type { TickRecord } from './tasks';
+
 /** A file as Seamark last saw it at its source. */
 export interface SourceStamp {
   /** Fingerprint of the content Seamark wrote (see shared/hash). */
@@ -14,6 +16,8 @@ export interface SourceStamp {
   mtime?: number;
   /** Where the original is (linked phone folders: its document URI, for saving edits back). */
   uri?: string;
+  /** Checklist items ticked in Seamark since, when nothing else was changed (see shared/tasks). */
+  ticks?: TickRecord;
 }
 
 export type SourceFiles = Record<string, SourceStamp>;

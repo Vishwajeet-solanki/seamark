@@ -3,11 +3,11 @@ import { strToU8 } from 'fflate';
 import { Platform } from 'react-native';
 
 import { childPath } from '@/shared/library-rules';
-import { isDocName, isHiddenName, safeFileName } from '@/shared/paths';
+import { cleanFileName, isDocName, isHiddenName } from '@/shared/paths';
 import { planMirror, type SourceFiles } from '@/shared/sync-plan';
 
 import { allSources, deleteDocs, deleteSourcesUnder, getSource, saveSource, sourceContaining, type SourceRow } from './db';
-import { copyIntoLibrary, ImportError, isImportable, type ImportResult } from './import/common';
+import { copyIntoLibrary, ImportError, isImportable, MAX_DEPTH, type ImportResult } from './import/common';
 import { ensureFolder, freeChildName } from './library-fs';
 import { fileAt } from './storage';
 
@@ -136,7 +136,7 @@ async function runSync(folder: string): Promise<SyncReport> {
   const handles = new Map<string, File>();
   let skipped = 0;
   const walk = async (dir: Directory, prefix: string, depth: number) => {
-    if (depth > 16) return;
+    if (depth > MAX_DEPTH) return;
     let entries: (Directory | File)[];
     try {
       entries = dir.list();
@@ -152,7 +152,7 @@ async function runSync(folder: string): Promise<SyncReport> {
       const name = entry.name;
       // .obsidian, .git, .trash and friends are an app's own files, not documents.
       if (!name || isHiddenName(name) || name === 'node_modules') continue;
-      const rel = prefix ? `${prefix}/${safeFileName(name)}` : safeFileName(name);
+      const rel = prefix ? `${prefix}/${cleanFileName(name)}` : cleanFileName(name);
       if (entry instanceof Directory) await walk(entry, rel, depth + 1);
       else if (isImportable(name)) {
         let size = 0;
@@ -209,6 +209,35 @@ async function runSync(folder: string): Promise<SyncReport> {
       .filter(isDocName)
       .map((rel) => `${folder}/${rel}`),
   };
+}
+
+/**
+ * Before one document is changed here: takes over a change made to it on the
+ * phone since the last sync, so writing back can't undo that. Returns whether
+ * the library's copy changed.
+ */
+export async function pullFromPhone(path: string): Promise<boolean> {
+  const folder = linkedSourceOf(path)?.path;
+  if (!folder || folder === path) return false;
+  await running.get(folder)?.catch(() => null);
+  const source = getSource(folder);
+  const rel = path.slice(folder.length + 1);
+  const stamp = source?.files[rel];
+  if (!source || !stamp?.uri) return false;
+  try {
+    const original = new File(stamp.uri);
+    if (!original.exists) return false;
+    const info = original.info();
+    const size = info.size ?? 0;
+    const mtime = info.modificationTime ?? 0;
+    if (size === stamp.size && mtime === stamp.mtime) return false;
+    await copyIntoLibrary(original, path);
+    saveSource({ ...source, files: { ...source.files, [rel]: { size, mtime, uri: stamp.uri } } });
+    return true;
+  } catch {
+    // Can't be read right now: the copy here is the best there is.
+    return false;
+  }
 }
 
 /** Stops syncing `folder`: its copy stays in the library as an ordinary folder. */
@@ -281,7 +310,7 @@ export async function writeBackLinked(path: string, text: string): Promise<boole
   const folderOnPhone = (): Directory => {
     let dir = new Directory(linkedSpec(source).uri);
     for (const part of parts) {
-      const child = dir.list().find((e): e is Directory => e instanceof Directory && safeFileName(e.name) === part);
+      const child = dir.list().find((e): e is Directory => e instanceof Directory && cleanFileName(e.name) === part);
       dir = child ?? dir.createDirectory(part);
     }
     return dir;

@@ -46,6 +46,41 @@ export function extensionOf(name: string): string {
   return i > 0 ? name.slice(i + 1).toLowerCase() : '';
 }
 
+/** The end of a file name that says what it is (".md", ".png"), not just any last dot ("v1.2.3", "1. Intro"). */
+const KIND = /\.[a-z][a-z0-9]{0,9}$/i;
+
+function splitKind(name: string): [stem: string, kind: string] {
+  const kind = KIND.exec(name)?.[0] ?? '';
+  return kind && kind.length < name.length ? [name.slice(0, -kind.length), kind] : [name, ''];
+}
+
+export function utf8Length(text: string): number {
+  let bytes = 0;
+  for (const char of text) {
+    const code = char.codePointAt(0)!;
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  return bytes;
+}
+
+/**
+ * `name` cut to a length a phone can store, keeping its extension and whole
+ * characters. Android counts bytes (255 at most), of which Hindi, Chinese or
+ * Korean take three a character.
+ */
+function fitName(name: string, chars: number, bytes: number): string {
+  if (name.length <= chars && utf8Length(name) <= bytes) return name;
+  const [stem, kind] = splitKind(name);
+  let out = '';
+  let room = bytes - kind.length;
+  for (const char of stem) {
+    room -= utf8Length(char);
+    if (room < 0 || out.length + char.length > chars - kind.length) break;
+    out += char;
+  }
+  return `${out.trim()}${kind}`;
+}
+
 /** The first folder of a library path ("" for files at the library root). */
 export function topFolder(path: string): string {
   const i = path.indexOf('/');
@@ -77,18 +112,19 @@ export function normalizePath(path: string): string | null {
 /**
  * A zip entry (or any untrusted relative path) made safe to write under the
  * library: no absolute paths, drive letters, "..", NUL bytes, hidden files or
- * macOS resource forks. Null means skip the entry.
+ * macOS resource forks. Null means skip the entry. Accented letters come out as
+ * one character ("é"), the way they are typed; Macs pack them as two.
  */
 export function safeRelativePath(entry: string): string | null {
   if (!entry || entry.includes('\0')) return null;
-  const unixy = entry.replace(/\\/g, '/');
+  const unixy = entry.normalize('NFC').replace(/\\/g, '/');
   if (unixy.startsWith('/') || /^[a-zA-Z]:/.test(unixy)) return null;
   const segments = unixy.split('/').filter((s) => s && s !== '.');
   if (!segments.length) return null;
   for (const seg of segments) {
     if (seg === '..' || isHiddenName(seg)) return null;
   }
-  return segments.join('/');
+  return segments.map((s) => fitName(s, 240, 240)).join('/');
 }
 
 /** The single folder every path sits in (a zip's wrapper folder), or null. */
@@ -105,24 +141,29 @@ export function commonTopFolder(paths: string[]): string | null {
 
 /** A file or folder name that is safe on iOS, Android and in a URL path segment. */
 export function safeFileName(name: string, fallback = 'Untitled'): string {
+  return cleanFileName(name.normalize('NFC'), fallback);
+}
+
+/** The same, with accents left as they are written: for copies that go by the name the original has elsewhere. */
+export function cleanFileName(name: string, fallback = 'Untitled'): string {
   const cleaned = name
     .replace(/[\u0000-\u001f\u007f/\\:*?"<>|]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^\.+/, '')
-    .slice(0, 120)
     .trim();
-  return cleaned || fallback;
+  return fitName(cleaned, 120, 230) || fallback;
 }
 
 /** "Name.md" → "Name 2.md" → "Name 3.md": the first name `taken` does not report as used. */
 export function uniqueName(name: string, taken: (candidate: string) => boolean): string {
   if (!taken(name)) return name;
-  const ext = extensionOf(name);
-  const stem = ext ? name.slice(0, -(ext.length + 1)) : name;
+  const [whole, kind] = splitKind(name);
+  // Room for the number, for a name that is as long as names can be.
+  const stem = fitName(whole, 225, 225);
   for (let i = 2; i < 10_000; i++) {
-    const candidate = ext ? `${stem} ${i}.${ext}` : `${stem} ${i}`;
+    const candidate = `${stem} ${i}${kind}`;
     if (!taken(candidate)) return candidate;
   }
-  return `${stem} ${Date.now()}${ext ? `.${ext}` : ''}`;
+  return `${stem} ${Date.now()}${kind}`;
 }

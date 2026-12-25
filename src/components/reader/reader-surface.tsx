@@ -1,9 +1,11 @@
 import { memo, type Ref } from 'react';
 
 import MarkdownView from '@/dom/markdown-view';
+import type { Embeds } from '@/shared/embeds';
 import type { MarkdownViewRef } from '@/shared/reader-ref';
 import type {
   AnnotateRequest,
+  CardFace,
   DiagramPayload,
   DocNav,
   FindResult,
@@ -23,7 +25,8 @@ export interface ReaderEvents {
   onReady: () => Promise<void>;
   onOutline: (items: OutlineItem[]) => Promise<void>;
   onProgress: (progress: ProgressInfo) => Promise<void>;
-  onLink: (href: string) => Promise<void>;
+  onLink: (href: string, from: string | null) => Promise<void>;
+  onToggleTask: (line: number, checked: boolean) => Promise<void>;
   onOpenDiagram: (payload: DiagramPayload) => Promise<void>;
   onOpenImage: (payload: ImagePayload) => Promise<void>;
   onOpenTable: (payload: TablePayload) => Promise<void>;
@@ -46,11 +49,13 @@ interface Props {
   docId: string;
   settings: ReaderSettings;
   assets: Record<string, string> | null;
+  embeds?: Embeds | null;
   restore: RestorePoint | null;
   nav: DocNav | null;
   backlinks: NavLink[] | null;
   annotatable: boolean;
   mode: ViewMode;
+  card?: CardFace | null;
   viewRef: Ref<MarkdownViewRef>;
   events: ReaderEvents;
 }

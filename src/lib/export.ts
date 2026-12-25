@@ -4,11 +4,11 @@ import { strFromU8, strToU8, zipSync, type Zippable } from 'fflate';
 import { BACKUP_FILE, backupName, makeManifest, parseManifest, remapRecords } from '@/shared/backup';
 import { hashBytes } from '@/shared/hash';
 import { childPath, UNCLASSIFIED } from '@/shared/library-rules';
-import { basename, dirname, isDocName, isImageName, safeFileName, topFolder } from '@/shared/paths';
+import { basename, dirname, isDocName, isImageName, safeFileName, safeRelativePath, topFolder } from '@/shared/paths';
 
 import { backupRecords, restoreRecords } from './db';
 import { writeLibraryFile, type ImportResult } from './import/common';
-import { ensureFolder, freeChildName } from './library-fs';
+import { allFolders, ensureFolder, freeChildName } from './library-fs';
 import { dirAt, fileAt, walkFiles } from './storage';
 
 /**
@@ -33,6 +33,11 @@ export interface ExportedArchive {
 }
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+// Folders with nothing in them, which a ZIP of files would leave out.
+function emptyFolders(): string[] {
+  return allFolders().flatMap(({ path }) => (dirAt(path).list().length ? [] : [path]));
+}
 
 function exportsFolder(): Directory {
   const dir = new Directory(Paths.cache, 'exports');
@@ -63,7 +68,7 @@ export async function exportArchive(folder: string): Promise<ExportedArchive> {
     if (i % 25 === 24) await pause();
   }
   if (backup) {
-    const manifest = makeManifest(backupRecords(), documents);
+    const manifest = makeManifest(backupRecords(), documents, emptyFolders());
     zippable[`${wrapper}/${BACKUP_FILE}`] = strToU8(JSON.stringify(manifest));
   }
 
@@ -114,6 +119,16 @@ export function restoreBackup(entries: Map<string, Uint8Array>, manifestPath: st
   const strip = root ? `${root}/` : '';
 
   const topNames = new Map<string, string>();
+  // Unclassified merges; any other folder that is already here arrives beside it.
+  const homeOf = (top: string): string => {
+    let mapped = topNames.get(top);
+    if (mapped === undefined) {
+      mapped = top === UNCLASSIFIED ? UNCLASSIFIED : freeChildName('', top);
+      topNames.set(top, mapped);
+      ensureFolder(mapped);
+    }
+    return mapped;
+  };
   const landed = new Map<string, string>();
   const docs: string[] = [];
   let skipped = 0;
@@ -131,14 +146,7 @@ export function restoreBackup(entries: Map<string, Uint8Array>, manifestPath: st
       // A loose document at the top of the backup: Unclassified, as everywhere else.
       target = childPath(UNCLASSIFIED, rel);
     } else {
-      let mapped = topNames.get(top);
-      if (mapped === undefined) {
-        // Unclassified merges; any other folder that is already here arrives beside it.
-        mapped = top === UNCLASSIFIED ? UNCLASSIFIED : freeChildName('', top);
-        topNames.set(top, mapped);
-        ensureFolder(mapped);
-      }
-      target = `${mapped}${rel.slice(top.length)}`;
+      target = `${homeOf(top)}${rel.slice(top.length)}`;
     }
     const existing = fileAt(target);
     if (existing.exists) {
@@ -155,7 +163,14 @@ export function restoreBackup(entries: Map<string, Uint8Array>, manifestPath: st
   }
 
   if (manifest) {
-    const folderMap = (path: string): string | null => {
+    for (const folder of manifest.folders) {
+      const safe = safeRelativePath(folder);
+      if (!safe) continue;
+      const top = topFolder(safe) || safe;
+      ensureFolder(`${homeOf(top)}${safe.slice(top.length)}`);
+    }
+    const folderMap = (recorded: string): string | null => {
+      const path = safeRelativePath(recorded) ?? recorded;
       const direct = landed.get(path);
       if (direct) return direct;
       // Sources fill folders: follow the folder's top-level rename.

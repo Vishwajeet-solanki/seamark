@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 
+import { extractCards } from '@/shared/cards';
 import { extractLinkTargets } from '@/shared/doc-links';
 import { extractMeta } from '@/shared/md-meta';
 import { basename, dirname, isDocName, topFolder } from '@/shared/paths';
@@ -21,9 +22,11 @@ const BATCH = 20;
 
 /**
  * What the index stores per document. Bumped when that changes (2: the links
- * between documents), so every document is read again once.
+ * between documents; 3: flashcards, #tags in the text, and Chinese and
+ * Japanese a character at a time; 4: the full-text table made anew), so every
+ * document is read again once.
  */
-const INDEX_FORMAT = 2;
+const INDEX_FORMAT = 4;
 
 export interface IndexReport {
   scanned: number;
@@ -76,6 +79,7 @@ function indexEntry(path: string, size: number, mtime: number, text: string): In
     mtime,
     meta: extractMeta(text, name),
     links: extractLinkTargets(text, path),
+    cards: extractCards(text),
   };
 }
 
@@ -125,7 +129,8 @@ async function runOnce(onProgress: IndexProgress | undefined, linkedMaxAge: numb
         failed.push(item.path);
       }
     }
-    upsertDocs(batch);
+    // Moved, renamed or deleted while it was being read: it is indexed where it is now, not where it was.
+    upsertDocs(batch.filter((f) => fileAt(f.path).exists));
     onProgress?.(Math.min(i + BATCH, work.length), work.length);
     await pause();
   }

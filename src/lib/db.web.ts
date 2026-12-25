@@ -5,7 +5,10 @@
  */
 import type { Highlight, HighlightColor, TextQuote } from '@/shared/annotations';
 import type { BackupRecords } from '@/shared/backup';
+import type { StudyCard } from '@/shared/cards';
+import type { Draft } from '@/shared/drafts';
 import type { ProgressInfo } from '@/shared/reader-types';
+import type { Review, StudyDay } from '@/shared/study';
 import type { TagCount } from '@/shared/tags';
 
 import type { DocRow, IndexedFile, ReadingRow, RecentDoc, SearchHit, SourceRow } from './db';
@@ -37,6 +40,36 @@ export function addHighlight(path: string, quote: TextQuote, color: HighlightCol
 export function putHighlight(_h: Highlight) {}
 export function updateHighlight(_id: string, _patch: { note?: string; color?: HighlightColor }) {}
 export function deleteHighlight(_id: string) {}
+export function countHighlights(): number {
+  return 0;
+}
+export function getDraft(_path: string): Draft | null {
+  return null;
+}
+export function saveDraft(_draft: Draft) {}
+export function deleteDraft(_path: string) {}
+export function draftedDocs(): { path: string; title: string; updatedAt: number }[] {
+  return [];
+}
+export function questionCards(_under?: string): { path: string; id: string; position: number }[] {
+  return [];
+}
+export function getQuestionCard(_path: string, _id: string): StudyCard | null {
+  return null;
+}
+export function highlightCards(_under?: string): { path: string; id: string; position: number }[] {
+  return [];
+}
+export function reviewsUnder(_under?: string): Review[] {
+  return [];
+}
+export function putReview(_review: Review) {}
+export function deleteReview(_path: string, _card: string) {}
+export function clearStudyProgress() {}
+export function studyDays(): StudyDay[] {
+  return [];
+}
+export function countStudied(_day: number, _change: Omit<StudyDay, 'day'>) {}
 export function allSources(): SourceRow[] {
   return [];
 }
@@ -49,7 +82,7 @@ export function sourceContaining(_path: string): SourceRow | null {
 export function saveSource(_source: SourceRow) {}
 export function deleteSourcesUnder(_path: string) {}
 export function backupRecords(_under?: string): BackupRecords {
-  return { favorites: [], reading: [], highlights: [], sources: [] };
+  return { favorites: [], reading: [], highlights: [], sources: [], reviews: [], studyDays: [] };
 }
 export function restoreRecords(_records: BackupRecords) {}
 
@@ -68,6 +101,9 @@ export function allDocs(): DocRow[] {
 export function docsUnder(_folder: string): DocRow[] {
   return [];
 }
+export function docTitles(): Map<string, string> {
+  return new Map();
+}
 export function docsInBook(_book: string): DocRow[] {
   return [];
 }
@@ -78,9 +114,6 @@ export function upsertDocs(_files: IndexedFile[]) {}
 export function deleteDocs(_paths: string[]) {}
 export function forgetDocs(_paths: string[]) {}
 export function renamePaths(_from: string, _to: string) {}
-export function ftsQuery(_input: string): string | null {
-  return null;
-}
 export function searchDocs(_input: string, _limit?: number, _scope?: string): SearchHit[] {
   return [];
 }

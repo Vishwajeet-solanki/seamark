@@ -1,3 +1,4 @@
+import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createNote } from '@/lib/editing';
@@ -168,6 +169,39 @@ describe('GitHub folders', () => {
     expect(libraryTree()).toEqual(['Repo/', 'Repo/a.md', 'Repo/b.md', 'Repo/new/', 'Repo/new/c.md']);
     expect(libraryText('Repo/a.md')).toBe('a2');
     expect(libraryText('Repo/b.md')).toBe('b-mine');
+  });
+
+  it('checks for updates from GitHub, keeping files too big to unpack instead of removing them', async () => {
+    writeLibraryFile('Repo/a.md', 'a1');
+    writeLibraryFile('Repo/old.md', 'o1');
+    writeLibraryFile('Repo/manual.md', 'm1'); // grew past the unpacking limit at the source since the import
+    recordRepoSource('Repo', { owner: 'acme', repo: 'docs', branch: 'main', subdir: null }, null, {
+      'a.md': hashText('a1'),
+      'old.md': hashText('o1'),
+      'manual.md': hashText('m1'),
+    });
+    const archive = zipSync({
+      'docs-main/a.md': strToU8('a2'),
+      'docs-main/new.md': strToU8('n1'),
+      'docs-main/manual.md': new Uint8Array(21 * 1024 * 1024).fill(0x78), // over the 20 MB limit for one file
+    });
+    const fetched: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        fetched.push(url);
+        return new Response(archive);
+      }),
+    );
+
+    const report = await updateSource('Repo');
+    expect(fetched).toEqual(['https://codeload.github.com/acme/docs/zip/refs/heads/main']);
+    expect(report).toMatchObject({ changed: true, message: 'Updated: 1 new, 1 updated, 1 removed.' });
+    expect(libraryTree()).toEqual(['Repo/', 'Repo/a.md', 'Repo/manual.md', 'Repo/new.md']);
+    expect(libraryText('Repo/a.md')).toBe('a2');
+    expect(libraryText('Repo/manual.md')).toBe('m1');
+    // Still remembered as imported, so a later update can bring it in or remove it.
+    expect(Object.keys(getSource('Repo')!.files).sort()).toEqual(['a.md', 'manual.md', 'new.md']);
   });
 
   it('finds the folder a repository was imported to, wherever it was moved', async () => {

@@ -1,19 +1,20 @@
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
-import { Directory, File, Paths } from 'expo-file-system';
+import { Directory, File } from 'expo-file-system';
 import type { ResolvedSharePayload } from 'expo-sharing';
 import { Platform } from 'react-native';
 
-import { codeloadZipUrl, fileNameFromUrl, parseGitHubRepo, rawUrlFor, repoApiUrl } from '@/shared/github';
+import { fileNameFromUrl, parseGitHubRepo, rawUrlFor, repoApiUrl } from '@/shared/github';
 import { childPath, homeForSingleDoc } from '@/shared/library-rules';
 import { extractMeta } from '@/shared/md-meta';
 import { isDocName, safeFileName, stripExtension } from '@/shared/paths';
 import { looksLikeZip } from '@/shared/zip-plan';
 
+import { downloadRepoZip, fetchPrivateFile, githubFetch, notFoundMessage } from '../github';
 import { ensureFolder, freeChildName } from '../library-fs';
 import { recordLinkSource, recordRepoSource } from '../sources';
 import { dirAt, libraryRoot } from '../storage';
-import { copyIntoLibrary, freePath, ImportError, isImportable, writeLibraryFile, type ImportResult } from './common';
+import { copyIntoLibrary, freePath, ImportError, MAX_DEPTH, isImportable, writeLibraryFile, type ImportResult } from './common';
 import { importZipBytes, zipComment } from './zip';
 
 export { ImportError, type ImportResult } from './common';
@@ -155,13 +156,14 @@ export async function importFolder(into = '', onStage?: ImportStage): Promise<Im
   const folder = childPath(into, freeChildName(into, picked.name || 'Folder'));
   const result: ImportResult = { docs: [], folder, skipped: 0 };
   const visit = async (dir: Directory, prefix: string, depth: number) => {
-    if (depth > 16) return;
+    if (depth > MAX_DEPTH) return;
     for (const entry of dir.list()) {
       const name = entry.name;
       if (!name || name.startsWith('.') || name === 'node_modules' || name === '__MACOSX') continue;
-      if (entry instanceof Directory) await visit(entry, `${prefix}/${safeFileName(name)}`, depth + 1);
+      // Two names can become the same once cleaned up ("a?" and "a:"): the second gets a number, never the first one's place.
+      if (entry instanceof Directory) await visit(entry, freePath(prefix, name), depth + 1);
       else if (isImportable(name)) {
-        const path = `${prefix}/${safeFileName(name)}`;
+        const path = freePath(prefix, name);
         await copyIntoLibrary(entry, path);
         if (isDocName(name)) result.docs.push(path);
       } else result.skipped++;
@@ -202,15 +204,16 @@ export async function importZipFile(into = '', onStage?: ImportStage): Promise<I
   }
 }
 
-async function fetchText(url: string): Promise<string> {
+async function fetchText(url: string, page: string): Promise<string> {
   let response: Response;
   try {
     response = await fetch(url, { headers: { Accept: 'text/markdown, text/plain;q=0.9, */*;q=0.5' } });
   } catch {
     throw new ImportError('Could not reach that address. Check the link and your connection.');
   }
-  if (!response.ok) throw new ImportError(`The server answered ${response.status}. Is the link public?`);
-  const text = await response.text();
+  // A file in a private repository says "not found" to everyone without a token.
+  const text = response.ok ? await response.text() : await fetchPrivateFile(page).catch((err: Error) => Promise.reject(new ImportError(err.message)));
+  if (text === null) throw new ImportError(`The server answered ${response.status}. Is the link public?`);
   if (text.length > 8 * 1024 * 1024) throw new ImportError('That file is too large to read comfortably (over 8 MB).');
   if (/^\s*<!doctype html|^\s*<html[\s>]/i.test(text)) {
     throw new ImportError('That link is a web page, not a Markdown file. Try the link to the raw file.');
@@ -223,7 +226,7 @@ export async function importFromUrl(input: string, into = ''): Promise<ImportRes
   const trimmed = input.trim();
   if (!/^https?:\/\//i.test(trimmed)) throw new ImportError('Enter a full link, starting with https://');
   const url = rawUrlFor(trimmed);
-  const text = await fetchText(url);
+  const text = await fetchText(url, trimmed);
   let name = fileNameFromUrl(url);
   if (name === 'Downloaded.md' || !isDocName(name)) {
     const title = extractMeta(text, name).title;
@@ -245,8 +248,9 @@ export async function importFromGitHub(input: string, onStage?: (stage: string) 
   onStage?.('Looking up the repository…');
   let branch = ref.branch;
   try {
-    const response = await fetch(repoApiUrl(ref), { headers: { Accept: 'application/vnd.github+json' } });
-    if (response.status === 404) throw new ImportError(`Couldn’t find ${ref.owner}/${ref.repo}. Is it public?`);
+    const answer = await githubFetch(repoApiUrl(ref));
+    const { response } = answer;
+    if (response.status === 404) throw new ImportError(notFoundMessage(`${ref.owner}/${ref.repo}`, answer));
     if (response.ok) {
       const info = (await response.json()) as { default_branch?: string; size?: number };
       branch ??= info.default_branch ?? null;
@@ -259,21 +263,17 @@ export async function importFromGitHub(input: string, onStage?: (stage: string) 
     // The API is rate-limited; fall through and try the usual default branches.
   }
 
-  const cache = new Directory(Paths.cache, 'imports');
-  if (!cache.exists) cache.create({ intermediates: true, idempotent: true });
-
   const branches = branch ? [branch] : ['main', 'master'];
   let zip: File | null = null;
   let downloaded: string | null = null;
   for (const candidate of branches) {
     onStage?.(`Downloading ${ref.owner}/${ref.repo}…`);
-    const target = new File(cache, `${ref.owner}-${ref.repo}-${Date.now()}.zip`);
     try {
-      zip = await File.downloadFileAsync(codeloadZipUrl(ref, candidate), target);
+      zip = await downloadRepoZip(ref, candidate);
       downloaded = candidate;
       break;
     } catch {
-      if (target.exists) target.delete();
+      // the next usual name, or the message below
     }
   }
   if (!zip || !downloaded) throw new ImportError(`Couldn’t download ${ref.owner}/${ref.repo}${branch ? ` (${branch})` : ''}.`);

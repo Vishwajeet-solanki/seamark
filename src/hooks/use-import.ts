@@ -1,6 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { showActions } from '@/components/action-sheet';
 import { holdInMemory } from '@/lib/documents';
@@ -40,12 +40,55 @@ function summary(result: ImportResult): string {
   return `Added ${docs}${where}${skipped}`;
 }
 
-/** Shows, or updates, the "working on it" overlay. */
-const stage: ImportStage = (label) => {
-  const busy = useBusy.getState();
-  if (busy.label === null) busy.start(label);
-  else busy.update(label);
-};
+/**
+ * How long an import runs before the "working on it" overlay appears. A
+ * document or two is done sooner, so the overlay never opens (and closes)
+ * while the system picker is still closing.
+ */
+const OVERLAY_DELAY_MS = 400;
+
+/**
+ * How long the system picker, and the overlay, take to close. A screen
+ * opened while they are still closing can be lost: the document was added
+ * but never opened.
+ */
+const SETTLE_MS = 350;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Resolves once Seamark is in front again (it is in the background while a system picker is up). */
+function inForeground(): Promise<void> {
+  if (AppState.currentState === 'active') return Promise.resolve();
+  return new Promise((resolve) => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      sub.remove();
+      resolve();
+    });
+  });
+}
+
+/** The "working on it" overlay for one import: shown only once it has taken a moment. */
+function overlay() {
+  let label = '';
+  let shown = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stage: ImportStage = (next) => {
+    label = next;
+    if (shown) useBusy.getState().update(next);
+    else
+      timer ??= setTimeout(() => {
+        shown = true;
+        useBusy.getState().start(label);
+      }, OVERLAY_DELAY_MS);
+  };
+  const close = () => {
+    clearTimeout(timer);
+    if (shown) useBusy.getState().stop();
+    shown = false;
+  };
+  return { stage, close };
+}
 
 /**
  * Starting points for adding documents, shared by the Library's start screen,
@@ -56,24 +99,34 @@ const stage: ImportStage = (label) => {
 export function useImport() {
   const router = useRouter();
 
+  /** Opens what an import brought in: the document itself, or the folder it went into. */
+  const openResult = (result: ImportResult) => {
+    if (result.folder) router.push({ pathname: '/folder', params: { path: result.folder } });
+    else if (result.docs.length === 1) openDocument(router, result.docs[0]!);
+    // Several documents added at the top went into Unclassified: show them there.
+    else if (sharedHome(result.docs) === UNCLASSIFIED) router.push({ pathname: '/folder', params: { path: UNCLASSIFIED } });
+  };
+
   /**
-   * Runs an import, re-indexes, says what happened, and opens what came in:
-   * the document itself, or its folder. Nothing covers the screen until there
-   * is work to wait for, so the system picker opens over a quiet app; every
-   * failure is reported (only a cancelled picker stays silent).
+   * Runs an import, re-indexes, says what happened, and opens what came in.
+   * Nothing covers the screen until there is work to wait for, so the system
+   * picker opens over a quiet app; every failure is reported (only a
+   * cancelled picker stays silent).
    */
   const run = async (task: Task, open = true): Promise<ImportResult | null> => {
+    const busy = overlay();
     try {
-      const result = await task(stage);
+      const result = await task(busy.stage);
       if (!result) return null;
-      stage('Adding to your library…');
+      busy.stage('Adding to your library…');
       await useLibrary.getState().refresh();
+      busy.close();
       toast(summary(result), 'success');
       if (open && !result.restored) {
-        if (result.folder) router.push({ pathname: '/folder', params: { path: result.folder } });
-        else if (result.docs.length === 1) openDocument(router, result.docs[0]!);
-        // Several documents added at the top went into Unclassified: show them there.
-        else if (sharedHome(result.docs) === UNCLASSIFIED) router.push({ pathname: '/folder', params: { path: UNCLASSIFIED } });
+        // The picker and the overlay are still closing: open the document once they have gone.
+        await inForeground();
+        await wait(SETTLE_MS);
+        openResult(result);
       }
       return result;
     } catch (err) {
@@ -81,7 +134,7 @@ export function useImport() {
       toast(message, 'error');
       return null;
     } finally {
-      useBusy.getState().stop();
+      busy.close();
     }
   };
 

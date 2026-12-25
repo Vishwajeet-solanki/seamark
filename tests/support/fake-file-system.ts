@@ -18,6 +18,11 @@ const cacheRoot = nodePath.join(base, 'Caches');
 
 type Part = string | Entry;
 
+// How a path is written on the disk: as given, or (iOS) with accents apart from their letters.
+function stored(path: string): string {
+  return phoneQuirks.accentsApart ? path.normalize('NFD') : path;
+}
+
 function toPath(parts: Part[]): string {
   let out = '';
   for (const part of parts) {
@@ -25,7 +30,7 @@ function toPath(parts: Part[]): string {
     else if (part.startsWith('file://')) out = part.slice('file://'.length);
     else out = nodePath.join(out, part);
   }
-  return out.length > 1 ? out.replace(/\/+$/, '') : out;
+  return stored(out.length > 1 ? out.replace(/\/+$/, '') : out);
 }
 
 function fail(message: string): never {
@@ -45,7 +50,7 @@ abstract class Entry {
     return new Directory(nodePath.dirname(this.path));
   }
   rename(newName: string) {
-    const target = nodePath.join(nodePath.dirname(this.path), newName);
+    const target = stored(nodePath.join(nodePath.dirname(this.path), newName));
     if (target.toLowerCase() !== this.path.toLowerCase() && fs.existsSync(target)) fail('Destination already exists');
     fs.renameSync(this.path, target);
     this.path = target;
@@ -141,6 +146,15 @@ export class File extends Entry {
     fs.renameSync(this.path, target);
     this.path = target;
   }
+  /** Saves what `url` serves (through the global fetch) to `destination`. Like the native module, a status outside 2xx throws. */
+  static async downloadFileAsync(url: string, destination: File, options?: { headers?: Record<string, string> }): Promise<File> {
+    const response = await fetch(url, options);
+    if (!response.ok) fail(`Unable to download: response has status ${response.status}`);
+    if (destination.exists) fail('Destination already exists');
+    if (!fs.existsSync(nodePath.dirname(destination.path))) fail('Destination does not exist');
+    fs.writeFileSync(destination.path, new Uint8Array(await response.arrayBuffer()));
+    return destination;
+  }
 }
 
 export class Directory extends Entry {
@@ -196,7 +210,7 @@ export class Directory extends Entry {
 export const FileMode = { ReadWrite: 'rw', ReadOnly: 'r', WriteOnly: 'w', Append: 'wa', Truncate: 'wt' } as const;
 
 /** How the stand-in phone storage behaves: some Android providers can't truncate, or ignore it. */
-export const phoneQuirks = { refuseTruncatingOpen: false, plainWriteKeepsTail: false };
+export const phoneQuirks = { refuseTruncatingOpen: false, plainWriteKeepsTail: false, accentsApart: false };
 
 export const Paths = {
   document: new Directory(documentRoot),
@@ -215,6 +229,7 @@ export const LIBRARY_ROOT = nodePath.join(documentRoot, 'library');
 export function resetFakeFileSystem() {
   phoneQuirks.refuseTruncatingOpen = false;
   phoneQuirks.plainWriteKeepsTail = false;
+  phoneQuirks.accentsApart = false;
   for (const dir of [documentRoot, cacheRoot, PHONE_ROOT]) {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });

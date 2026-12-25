@@ -9,7 +9,8 @@ import { defaultSchema, type Options as SanitizeSchema } from 'rehype-sanitize';
  * they keep their plain slugs; in-page links fall back to the prefixed form.
  *
  * Links may use `wiki:` (a [[wiki link]], resolved by the app against the
- * library) and `tel:` as well as the usual web and mail addresses.
+ * library), `tag:` (a #tag) and `tel:` as well as the usual web and mail
+ * addresses.
  */
 const base = defaultSchema;
 
@@ -20,11 +21,11 @@ export const sanitizeSchema: SanitizeSchema = {
   tagNames: [...(base.tagNames ?? []), 'mark', 'u', 'figure', 'figcaption'],
   attributes: {
     ...base.attributes,
-    a: [...linkAttributes, ['className', 'data-footnote-backref', 'wiki-link']],
+    a: [...linkAttributes, ['className', 'data-footnote-backref', 'wiki-link', 'wiki-embed', 'tag-link']],
     code: [['className', /^language-./, 'math-inline', 'math-display'], 'dataTitle'],
   },
   protocols: {
     ...base.protocols,
-    href: [...(base.protocols?.href ?? []), 'wiki', 'tel'],
+    href: [...(base.protocols?.href ?? []), 'wiki', 'tag', 'tel'],
   },
 };

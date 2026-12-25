@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
-import { isHiddenName } from '@/shared/paths';
+import { isHiddenName, utf8Length } from '@/shared/paths';
 
 /**
  * Where Seamark keeps things.
@@ -59,6 +59,40 @@ export function dirAt(path: string): Directory {
   return parts.length ? new Directory(libraryRoot(), ...parts) : libraryRoot();
 }
 
+/**
+ * The name of something in the library. iOS stores accents apart from their
+ * letters ("e" + "´", Korean syllables in pieces) and lists them that way,
+ * though it finds a file by either form. Reading every name composed, as
+ * people type them, gives a document one path whether it was just renamed or
+ * found by a scan. Android keeps names as they were written, so they are left
+ * alone there.
+ */
+export function nameOf(entry: Directory | File): string {
+  return Platform.OS === 'ios' ? entry.name.normalize('NFC') : entry.name;
+}
+
+/** The database folder older builds left at the top of the library. (Someone's own folder may be called "SQLite" too.) */
+export function isOldDatabaseFolder(path: string, dir: Directory): boolean {
+  if (path !== 'SQLite') return false;
+  try {
+    return dir.list().some((e) => /\.db(-wal|-shm|-journal)?$/.test(e.name));
+  } catch {
+    return false;
+  }
+}
+
+// A phone opens paths up to a length (1024 bytes on iOS, 4096 on Android), and
+// iOS counts accents and Korean syllables in the longer form it stores. It
+// does let a folder be renamed or moved so that what is inside goes over, and
+// then nobody can open that: refuse before touching anything.
+export function assertPathFits(path: string) {
+  const full = `${plainPath(libraryRoot())}/${path}`;
+  const bytes = Platform.OS === 'ios' ? utf8Length(full.normalize('NFD')) : utf8Length(full);
+  if (bytes > (Platform.OS === 'ios' ? 1024 : 4096) - 32) {
+    throw new Error('That is too long for your phone. Use a shorter name, or fewer folders inside one another.');
+  }
+}
+
 export interface WalkEntry {
   path: string;
   file: File;
@@ -78,11 +112,11 @@ export function walkFiles(accept: (name: string) => boolean, dir: Directory = li
     return out;
   }
   for (const entry of entries) {
-    const name = entry.name;
+    const name = nameOf(entry);
     if (!name || isHiddenName(name)) continue;
     const path = prefix ? `${prefix}/${name}` : name;
     if (entry instanceof Directory) {
-      if (!prefix && name === 'SQLite') continue; // a database folder left by older builds
+      if (isOldDatabaseFolder(path, entry)) continue;
       out.push(...walkFiles(accept, entry, path));
     } else if (accept(name)) {
       out.push({ path, file: entry });

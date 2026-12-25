@@ -238,6 +238,14 @@
           "faceIDPermission": "Seamark uses Face ID to unlock, when you turn on its lock."
         }
       ],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Seamark uses Face ID to unlock, when you turn on its lock.",
+          "configureAndroidBackup": false
+        }
+      ],
+      "./plugins/with-backup-rules",
       "./plugins/with-android-shortcuts",
       [
         "expo-build-properties",

@@ -82,6 +82,10 @@ export default function RootLayout() {
           name="import/github"
           options={{ presentation: 'formSheet', title: 'Import from GitHub', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, headerShown: false }}
         />
+        <Stack.Screen
+          name="github-token"
+          options={{ presentation: 'formSheet', title: 'Private repositories', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, headerShown: false }}
+        />
         <Stack.Screen name="import/incoming" options={{ presentation: 'modal', title: 'Opening…' }} />
         <Stack.Screen name="import/shared" options={{ presentation: 'modal', title: 'Adding…' }} />
         <Stack.Screen
@@ -123,6 +127,8 @@ export default function RootLayout() {
           name="new-note"
           options={{ presentation: 'formSheet', title: 'New note', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, headerShown: false }}
         />
+        <Stack.Screen name="all-notes" options={{ title: 'All notes', headerBackButtonDisplayMode: 'minimal' }} />
+        <Stack.Screen name="study-session" options={{ title: 'Study', headerShown: false, animation: 'slide_from_bottom' }} />
         <Stack.Screen name="tag" options={{ title: 'Tag', headerLargeTitle: true, headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen
           name="sources"

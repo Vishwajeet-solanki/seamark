@@ -45,6 +45,15 @@ const SCREENS: [file: string, counter: string][] = [
   ['src/app/tag.tsx', 'version'],
   ['src/app/sources.tsx', 'version'],
   ['src/app/notes.tsx', 'notesVersion'],
+  ['src/app/all-notes.tsx', 'version'],
+  ['src/app/all-notes.tsx', 'notesVersion'],
+  ['src/app/(tabs)/study/index.tsx', 'version'],
+  ['src/app/(tabs)/study/index.tsx', 'notesVersion'],
+  ['src/app/(tabs)/study/index.tsx', 'studied'],
+  ['src/app/(tabs)/search/index.tsx', 'notesVersion'],
+  ['src/app/(tabs)/settings/index.tsx', 'notesVersion'],
+  ['src/components/library/home-notices.tsx', 'version'],
+  ['src/components/library/home-notices.tsx', 'looked'],
 ];
 
 describe('library screens re-read when the library changes', () => {
@@ -60,7 +69,7 @@ describe('library screens re-read when the library changes', () => {
   it('compiles the library screens (so the check above is not vacuous)', () => {
     const compiled = SCREENS.map(([file]) => file).filter((file) => wasCompiled(compile(file)));
     expect(compiled).toEqual(
-      expect.arrayContaining(['src/app/(tabs)/(library)/index.tsx', 'src/app/(tabs)/(library)/folder.tsx', 'src/app/tag.tsx', 'src/app/notes.tsx']),
+      expect.arrayContaining(['src/app/(tabs)/(library)/index.tsx', 'src/app/(tabs)/(library)/folder.tsx', 'src/app/tag.tsx', 'src/app/notes.tsx', 'src/app/all-notes.tsx', 'src/app/(tabs)/study/index.tsx', 'src/components/library/home-notices.tsx']),
     );
   });
 

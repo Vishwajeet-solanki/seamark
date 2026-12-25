@@ -9,7 +9,9 @@ import type { Options as RemarkRehypeOptions } from 'remark-rehype';
 import type { PluggableList } from 'unified';
 
 import { rehypeCallouts } from './plugins/rehype-callouts';
+import { rehypeTaskLines } from './plugins/rehype-task-lines';
 import { remarkFenceMeta } from './plugins/remark-fence-meta';
+import { remarkTags } from './plugins/remark-tags';
 import { remarkWikiLinks } from './plugins/remark-wiki-links';
 import { sanitizeSchema } from './sanitize-schema';
 
@@ -23,6 +25,8 @@ import { sanitizeSchema } from './sanitize-schema';
  */
 export interface PipelineOptions {
   foldAnswers: boolean;
+  /** A note shown inside another: no heading ids (they could clash with the page's) and no ticking. */
+  embedded?: boolean;
 }
 
 export const remarkPlugins: PluggableList = [
@@ -32,14 +36,15 @@ export const remarkPlugins: PluggableList = [
   [remarkMath, { singleDollarTextMath: false }],
   remarkFenceMeta,
   remarkWikiLinks,
+  remarkTags,
 ];
 
-export function rehypePlugins({ foldAnswers }: PipelineOptions): PluggableList {
+export function rehypePlugins({ foldAnswers, embedded = false }: PipelineOptions): PluggableList {
   return [
     rehypeRaw,
     [rehypeSanitize, sanitizeSchema],
     [rehypeCallouts, { foldAnswers }],
-    rehypeSlug,
+    ...(embedded ? [] : [rehypeSlug, rehypeTaskLines]),
     [rehypeKatex, { throwOnError: false, strict: 'ignore', output: 'htmlAndMathml' }],
   ];
 }

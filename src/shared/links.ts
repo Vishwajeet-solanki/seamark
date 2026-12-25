@@ -36,7 +36,7 @@ const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
 
 /** A filename or URL segment reduced to what a site's slug would be. */
 export function slugKey(segment: string): string {
-  const stem = stripExtension(segment.toLowerCase());
+  const stem = stripExtension(segment.normalize('NFC').toLowerCase());
   const num = leadingNumber(stem);
   const bare = num === null ? stem : stem.replace(/^\d+[\s._)\]-]*/, '');
   return bare
@@ -82,12 +82,25 @@ export function resolveLink(href: string, fromPath: string, ctx: LinkContext): L
     const normalised = normalizePath(base);
     if (normalised === null) continue;
     for (const candidate of candidates(trailingSlash ? `${normalised}/` : normalised)) {
-      if (ctx.exists(candidate)) return { kind: 'doc', path: candidate, anchor };
+      // Accents may be written one way in the link and the other in the file's name.
+      const found = [candidate, candidate.normalize('NFC'), candidate.normalize('NFD')].find((c) => ctx.exists(c));
+      if (found) return { kind: 'doc', path: found, anchor };
     }
   }
 
-  const match = matchBySlug(pathPart, fromPath, ctx);
+  const match = matchBySlug(pathPart, fromPath, ctx) ?? matchMoved(pathPart, ctx);
   return match ? { kind: 'doc', path: match, anchor } : { kind: 'unresolved', href };
+}
+
+// A link names a file that is no longer there: if just one document in the
+// whole library has that file name, that is where it was moved to. Names many
+// folders have (README, index…) say nothing about which.
+function matchMoved(pathPart: string, ctx: LinkContext): string | null {
+  const name = (last: string) => last.normalize('NFC').toLowerCase();
+  const wanted = name(basename(pathPart));
+  if (!isDocName(wanted) || /^(readme|_?index|home|overview|summary)\./.test(wanted)) return null;
+  const found = [...ctx.docs()].filter((d) => name(basename(d.path)) === wanted);
+  return found.length === 1 ? found[0]!.path : null;
 }
 
 function matchBySlug(pathPart: string, fromPath: string, ctx: LinkContext): string | null {

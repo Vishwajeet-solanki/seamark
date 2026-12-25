@@ -4,6 +4,7 @@ import type { ColorValue, StyleProp, ViewStyle } from 'react-native';
 /** One name per idea, drawn as an SF Symbol on iOS and a Material Symbol elsewhere. */
 export const ICONS = {
   library: { ios: 'books.vertical', android: 'local_library' },
+  study: { ios: 'rectangle.on.rectangle.angled', android: 'style' },
   search: { ios: 'magnifyingglass', android: 'search' },
   settings: { ios: 'gearshape', android: 'settings' },
   folder: { ios: 'folder', android: 'folder' },
@@ -30,6 +31,12 @@ export const ICONS = {
   expand: { ios: 'arrow.up.left.and.arrow.down.right', android: 'open_in_full' },
   source: { ios: 'chevron.left.forwardslash.chevron.right', android: 'code' },
   book: { ios: 'book', android: 'menu_book' },
+  undo: { ios: 'arrow.uturn.backward', android: 'undo' },
+  flame: { ios: 'flame.fill', android: 'local_fire_department' },
+  backup: { ios: 'externaldrive', android: 'backup' },
+  hidden: { ios: 'eye.slash', android: 'visibility_off' },
+  check: { ios: 'checkmark', android: 'check' },
+  key: { ios: 'key', android: 'key' },
   refresh: { ios: 'arrow.clockwise', android: 'refresh' },
   diagram: { ios: 'point.3.connected.trianglepath.dotted', android: 'account_tree' },
   github: { ios: 'chevron.left.forwardslash.chevron.right', android: 'code' },

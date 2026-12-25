@@ -14,6 +14,23 @@ export function isBareName(src: string): boolean {
   return !src.includes('/');
 }
 
+function plainSrc(src: string): string {
+  const path = src.replace(/[?#].*$/, '');
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path; // as written
+  }
+}
+
+/** The folders and name a reference spells out, wherever it starts from: "../images/a.png" → "images/a.png". */
+export function writtenImagePath(src: string): string {
+  return plainSrc(src)
+    .split('/')
+    .filter((part) => part && part !== '.' && part !== '..')
+    .join('/');
+}
+
 /** Image sources in a document that are relative (to the document or its book). */
 export function localImageRefs(markdown: string): string[] {
   const found = new Set<string>();
@@ -29,12 +46,7 @@ export function localImageRefs(markdown: string): string[] {
 
 /** The library path an image reference points at, from the document at `docPath`. */
 export function resolveImagePath(src: string, docPath: string): string | null {
-  let path = src.replace(/[?#].*$/, '');
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    // keep as written
-  }
+  const path = plainSrc(src);
   if (path.startsWith('/')) {
     const book = topFolder(docPath);
     return normalizePath(book ? `${book}${path}` : path.slice(1));

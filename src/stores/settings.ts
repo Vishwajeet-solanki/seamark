@@ -2,6 +2,7 @@ import { PixelRatio } from 'react-native';
 import { create } from 'zustand';
 
 import { getKv, setKv } from '@/lib/db';
+import { DEFAULT_BACKUP_EVERY } from '@/shared/backup-reminder';
 import type { DiagramLayout, FontChoice, MarginChoice, ThemePreference } from '@/shared/reader-types';
 
 /** Reading preferences, saved in the database and read synchronously at launch (no theme flash). */
@@ -21,7 +22,17 @@ export interface AppSettings {
   appLock: boolean;
   /** Seconds away from Seamark before it locks again (0: every time). */
   lockAfter: number;
+  /** How fast documents are read aloud (1 is the voice's own speed). */
+  speechRate: number;
+  /** New flashcards a day, on top of the ones that are due. */
+  newPerDay: number;
+  /** Whether highlights become flashcards too. */
+  studyHighlights: boolean;
+  /** Days between backup reminders (0: never). */
+  backupEvery: number;
 }
+
+export const NEW_PER_DAY = [5, 10, 20, 40] as const;
 
 export const LOCK_AFTER = [0, 60, 300, 900] as const;
 
@@ -53,6 +64,10 @@ export function defaultSettings(): AppSettings {
     keepAwake: true,
     appLock: false,
     lockAfter: 60,
+    speechRate: 1,
+    newPerDay: 10,
+    studyHighlights: true,
+    backupEvery: DEFAULT_BACKUP_EVERY,
   };
 }
 
@@ -88,6 +103,10 @@ function persist(state: AppSettings) {
       keepAwake,
       appLock,
       lockAfter,
+      speechRate,
+      newPerDay,
+      studyHighlights,
+      backupEvery,
     } = state;
     try {
       setKv('settings', {
@@ -104,6 +123,10 @@ function persist(state: AppSettings) {
         keepAwake,
         appLock,
         lockAfter,
+        speechRate,
+        newPerDay,
+        studyHighlights,
+        backupEvery,
       });
     } catch {
       // the next change will try again
@@ -121,9 +144,9 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     persist(get());
   },
   reset() {
-    // "Reset reading settings" leaves the lock as it is.
-    const { appLock, lockAfter } = get();
-    set({ ...defaultSettings(), appLock, lockAfter });
+    // "Reset reading settings" is about reading: the lock, studying and backup reminders stay as they are.
+    const { appLock, lockAfter, newPerDay, studyHighlights, backupEvery } = get();
+    set({ ...defaultSettings(), appLock, lockAfter, newPerDay, studyHighlights, backupEvery });
     persist(get());
   },
 }));

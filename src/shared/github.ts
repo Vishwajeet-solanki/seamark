@@ -71,12 +71,57 @@ function decodeSegment(segment: string): string {
   }
 }
 
-export function codeloadZipUrl(ref: GitHubRepoRef, branch: string): string {
+export function codeloadZipUrl(ref: RepoName, branch: string): string {
   return `https://codeload.github.com/${ref.owner}/${ref.repo}/zip/refs/heads/${encodeURIComponent(branch).replace(/%2F/g, '/')}`;
 }
 
-export function repoApiUrl(ref: GitHubRepoRef): string {
+export interface RepoName {
+  owner: string;
+  repo: string;
+  branch?: string | null;
+  subdir?: string | null;
+}
+
+export function repoApiUrl(ref: RepoName): string {
   return `https://api.github.com/repos/${ref.owner}/${ref.repo}`;
+}
+
+const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
+
+/** The branch as a ZIP through the API, which (unlike codeload) serves private repositories to a token. */
+export function zipballApiUrl(ref: RepoName, branch: string): string {
+  return `${repoApiUrl(ref)}/zipball/${encodePath(branch)}`;
+}
+
+export function commitApiUrl(ref: RepoName, branch: string): string {
+  return `${repoApiUrl(ref)}/commits/${encodeURIComponent(branch)}`;
+}
+
+export interface GitHubFileRef {
+  owner: string;
+  repo: string;
+  branch: string;
+  path: string;
+}
+
+/** The file a GitHub "blob" page or raw address shows. Branches with a slash in their name aren't told apart from folders. */
+export function parseGitHubFile(url: string): GitHubFileRef | null {
+  const match =
+    /^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^/]+)\/([^?#]+)/i.exec(url.trim()) ??
+    /^https?:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/(?:refs\/heads\/)?([^/]+)\/([^?#]+)/i.exec(url.trim());
+  const owner = clean(match?.[1]);
+  const repo = clean(match?.[2]);
+  if (!match || !owner || !repo) return null;
+  return { owner, repo, branch: decodeSegment(match[3]!), path: match[4]!.split('/').map(decodeSegment).join('/') };
+}
+
+export function contentsApiUrl(file: GitHubFileRef): string {
+  return `${repoApiUrl(file)}/contents/${encodePath(file.path)}?ref=${encodeURIComponent(file.branch)}`;
+}
+
+/** Whether text looks like a GitHub token (classic, or fine-grained), so a stray paste is caught early. */
+export function looksLikeGitHubToken(text: string): boolean {
+  return /^(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|[0-9a-f]{40})$/.test(text.trim());
 }
 
 /**

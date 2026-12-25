@@ -3,13 +3,11 @@ import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import type { SFSymbol } from 'expo-symbols';
-import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -33,7 +31,6 @@ import { useEvent } from '@/hooks/use-event';
 import { loadImageAssets, remoteImageAssets } from '@/lib/assets';
 import {
   addHighlight,
-  allDocs,
   deleteHighlight,
   getReading,
   getSource,
@@ -44,14 +41,18 @@ import {
   saveReading,
 } from '@/lib/db';
 import { shareFile, shareText, toggleFavorite } from '@/lib/doc-actions';
-import { isLibraryPath, loadDocument, pathForUrl, urlOfPath, type LoadedDocument } from '@/lib/documents';
-import { bookNav, linkContext } from '@/lib/library';
+import { isLibraryPath, loadDocument, urlOfPath, type LoadedDocument } from '@/lib/documents';
+import { tickTask } from '@/lib/editing';
+import { loadEmbeds } from '@/lib/embeds';
+import { destinationOf, openExternal } from '@/lib/follow-link';
+import { bookNav } from '@/lib/library';
 import { updateFromSource } from '@/lib/library-actions';
 import { makePdf, sharePdf } from '@/lib/print';
+import { countCards } from '@/lib/study';
 import { toMark, type Highlight } from '@/shared/annotations';
-import { backlinkKeys, parseWikiHref, resolveWikiTarget } from '@/shared/doc-links';
+import { backlinkKeys } from '@/shared/doc-links';
+import type { Embeds } from '@/shared/embeds';
 import { rawUrlFor } from '@/shared/github';
-import { resolveLink, type LinkContext } from '@/shared/links';
 import { dirname } from '@/shared/paths';
 import type { BridgeValue, MarkdownViewRef } from '@/shared/reader-ref';
 import type { DocNav, NavLink, PageExport, ProgressInfo, ReaderSettings, RestorePoint, SpeechScript } from '@/shared/reader-types';
@@ -64,7 +65,6 @@ import { useSplitView } from '@/stores/split-view';
 import { toast } from '@/stores/toast';
 import { readerChrome, useReaderTheme } from '@/theme/chrome';
 
-const NO_LINKS: LinkContext = { exists: () => false, docs: () => [] };
 const ios = process.env.EXPO_OS === 'ios';
 const native = Platform.OS !== 'web';
 
@@ -96,6 +96,11 @@ function readFromLink(path: string, inLibrary: boolean, _version: number): boole
   return inLibrary && native && getSource(path)?.kind === 'url';
 }
 
+/** Flashcards in the document: its questions and (when they are studied) its highlights. */
+function readCards(path: string, inLibrary: boolean, withHighlights: boolean, _version: number, _notesVersion: number): number {
+  return inLibrary && native ? countCards(path, withHighlights) : 0;
+}
+
 interface MenuItem {
   key: string;
   label: string;
@@ -109,6 +114,8 @@ export interface ReaderViewProps {
   path: string;
   anchor?: string;
   q?: string;
+  /** The highlight to open at. */
+  highlight?: string;
   /** In the library's reading pane (two-pane layout) rather than a screen of its own. */
   embedded?: boolean;
 }
@@ -118,7 +125,7 @@ export interface ReaderViewProps {
  * ways out when the page can't be drawn. A screen of its own (`/read`), or
  * the right-hand pane beside the library on wide screens.
  */
-export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProps) {
+export function ReaderView({ path, anchor, q, highlight, embedded = false }: ReaderViewProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useReaderTheme();
@@ -156,6 +163,7 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
   const viewRef = useRef<MarkdownViewRef>(null);
   const [doc, setDoc] = useState<LoadedDocument | null>(null);
   const [assets, setAssets] = useState<Record<string, string> | null>(null);
+  const [embeds, setEmbeds] = useState<Embeds | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [favourite, setFavourite] = useState(false);
@@ -173,8 +181,9 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
   const speaking = useSpeech((s) => s.path === path && s.status !== 'idle');
   const inLibrary = isLibraryPath(path);
 
-  // Where to open: a linked #section, else where the reader left off.
+  // Where to open: a highlight (once it is on the page) or a linked #section, else where the reader left off.
   const restore = useMemo<RestorePoint | null>(() => {
+    if (highlight) return null;
     if (anchor) return { headingId: anchor };
     if (!inLibrary) return null;
     try {
@@ -186,7 +195,7 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
       // no saved position
     }
     return null;
-  }, [path, anchor, inLibrary]);
+  }, [path, anchor, highlight, inLibrary]);
 
   // ── navigation: its own screens, or the reading pane ─────────────────
   const openDoc = useEvent((target: string, targetAnchor?: string | null) => {
@@ -194,9 +203,18 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
     else router.push({ pathname: '/read', params: targetAnchor ? { path: target, anchor: targetAnchor } : { path: target } });
   });
 
+  // ── checklists ──────────────────────────────────────────────────────
+  /** The text in force: what was loaded, with the ticks made since (which the page shows by itself). */
+  const currentText = useRef('');
+  /** The last reload our own tick asked for: the page has it already, so nothing is loaded again. */
+  const ownRevision = useRef(-1);
+  /** Hands the page the text with its ticks in, before something draws it afresh. */
+  const catchUp = () => setDoc((d) => (d && d.text !== currentText.current ? { ...d, text: currentText.current } : d));
+
   // ── load ────────────────────────────────────────────────────────────
   // Each document gets its own reader; `revision` reloads it after it was edited or updated.
   useEffect(() => {
+    if (revision <= ownRevision.current) return;
     let live = true;
     (async () => {
       try {
@@ -207,8 +225,11 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
           : webBase
             ? remoteImageAssets(loaded.text, rawUrlFor(webBase))
             : {};
+        const notes = loaded.inLibrary && native ? await loadEmbeds(loaded.text, path) : null;
         if (!live) return;
+        currentText.current = loaded.text;
         setAssets(images);
+        setEmbeds(notes);
         setDoc(loaded);
         if (loaded.inLibrary) {
           markOpened(path);
@@ -233,6 +254,7 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
   }, [doc, ready, plain, attempt]);
 
   const retry = () => {
+    catchUp();
     setTrouble({ messages: [], fatal: false });
     setStalled(false);
     setReady(false);
@@ -246,13 +268,23 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
   const aroundJson = useMemo(() => readNeighbourhood(path, !!doc?.inLibrary, title, version), [doc?.inLibrary, path, title, version]);
   const around = useMemo(() => JSON.parse(aroundJson) as { nav: DocNav | null; backlinks: NavLink[] | null }, [aroundJson]);
   const fromLink = useMemo(() => readFromLink(path, inLibrary, version), [path, inLibrary, version]);
+  const studyHighlights = useSettings((s) => s.studyHighlights);
+  const cards = useMemo(
+    () => readCards(path, inLibrary, studyHighlights, version, notesVersion),
+    [path, inLibrary, studyHighlights, version, notesVersion],
+  );
 
   // ── highlights and notes ────────────────────────────────────────────
+  const shownHighlight = useRef(false);
   const highlights = useMemo(() => readHighlights(path, inLibrary, notesVersion), [path, inLibrary, notesVersion]);
   useEffect(() => {
     if (!ready || !doc?.inLibrary) return;
     viewRef.current?.setHighlights(highlights.map(toMark) as unknown as BridgeValue);
-  }, [ready, highlights, doc?.inLibrary]);
+    if (highlight && !shownHighlight.current) {
+      shownHighlight.current = true;
+      viewRef.current?.scrollToHighlight(highlight);
+    }
+  }, [ready, highlights, highlight, doc?.inLibrary]);
 
   // ── reading position ────────────────────────────────────────────────
   const pending = useRef<ProgressInfo | null>(null);
@@ -362,52 +394,40 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
     saveTimer.current = setTimeout(flush, 1200);
   });
 
-  const onLink = useEvent(async (href: string) => {
-    // [[Wiki links]]: a document named that, anywhere in the library.
-    const wiki = parseWikiHref(href);
-    if (wiki) {
-      const docs = native ? allDocs().map((d) => ({ path: d.path, title: d.title })) : [];
-      const target = resolveWikiTarget(wiki.target, inLibrary ? path : '', docs);
-      if (target === path && wiki.anchor) viewRef.current?.scrollToId(wiki.anchor);
-      else if (target) openDoc(target, wiki.anchor);
-      else toast(`“${wiki.target}” isn’t in your library.`, 'error');
-      return;
-    }
-    // A document read from the web: its relative links lead to documents beside it.
-    const webBase = urlOfPath(path);
-    if (webBase && !/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith('#') && !href.startsWith('//')) {
-      try {
-        const absolute = new URL(href, rawUrlFor(webBase));
-        const hash = absolute.hash.slice(1) || undefined;
-        absolute.hash = '';
-        const looksLikeDoc = /\.(md|markdown|mdx|txt)$/i.test(absolute.pathname) || !/\.[a-z0-9]{1,5}$/i.test(absolute.pathname);
-        if (looksLikeDoc) openDoc(pathForUrl(absolute.href), hash);
-        else await WebBrowser.openBrowserAsync(absolute.href, { controlsColor: chrome.tint, toolbarColor: chrome.background });
-      } catch {
-        toast('Couldn’t follow that link.', 'error');
+  const onLink = useEvent(async (href: string, from: string | null) => {
+    const to = destinationOf(href, from ?? path);
+    if (to.kind === 'missing') toast(`“${to.name}” isn’t in your library.`, 'error');
+    else if (to.kind === 'external') await openExternal(to.url, chrome);
+    else if (to.path === path && to.anchor) viewRef.current?.scrollToId(to.anchor);
+    else if (to.path !== path) openDoc(to.path, to.anchor);
+  });
+
+  const onToggleTask = useEvent(async (line: number, checked: boolean) => {
+    const library = useLibrary.getState();
+    void Haptics.selectionAsync().catch(() => {});
+    try {
+      const outcome = await tickTask(path, () => currentText.current, line, checked);
+      if (!outcome.done) {
+        toast('This document had changed, so it was loaded again. Please tick that once more.');
+        library.docsChanged([path]);
+        return;
       }
-      return;
+      currentText.current = outcome.text;
+      ownRevision.current = (useLibrary.getState().revisions[path] ?? 0) + 1;
+      library.docsChanged([path]);
+      if (outcome.linkedError) toast(`Saved in Seamark, but not in your phone folder: ${outcome.linkedError}`, 'error');
+    } catch (err) {
+      viewRef.current?.clearTicks();
+      toast(`Couldn’t save that tick: ${(err as Error).message}`, 'error');
     }
-    const target = resolveLink(href, inLibrary ? path : '', inLibrary ? linkContext() : NO_LINKS);
-    switch (target.kind) {
-      case 'anchor':
-        viewRef.current?.scrollToId(target.id);
-        return;
-      case 'external':
-        if (/^https?:/i.test(target.url)) {
-          await WebBrowser.openBrowserAsync(target.url, { controlsColor: chrome.tint, toolbarColor: chrome.background }).catch(
-            () => toast('Couldn’t open that link.', 'error'),
-          );
-        } else {
-          await Linking.openURL(target.url).catch(() => toast('No app can open that link.', 'error'));
-        }
-        return;
-      case 'doc':
-        openDoc(target.path, target.anchor);
-        return;
-      default:
-        toast(`“${href}” isn’t in your library.`, 'error');
-    }
+  });
+
+  // Opened at a highlight whose words were edited away since: say so, once.
+  const toldLost = useRef(false);
+  const onLost = useEvent(() => {
+    if (toldLost.current) return;
+    toldLost.current = true;
+    toast('Those words aren’t in the document any more.');
   });
 
   const onNavigate = useEvent(async (next: string) => {
@@ -421,6 +441,7 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
       onReady,
       onProgress,
       onLink,
+      onToggleTask,
       onNavigate,
       onError,
       onOutline: async (items) => useReaderSession.getState().setOutline(path, items),
@@ -463,16 +484,22 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
         toast(ids.length === 1 ? 'Highlight removed' : `${ids.length} highlights removed`);
       },
       onOpenHighlight: async (id) => router.push({ pathname: '/note', params: { id } }),
-      onAnnotations: async ({ missing }) => useReaderSession.getState().setMissing(path, missing),
+      onAnnotations: async ({ missing }) => {
+        useReaderSession.getState().setMissing(path, missing);
+        if (highlight && missing.includes(highlight)) onLost();
+      },
       onExport: async (id, page, err) => answer(id, page, err),
       onSpeech: async (id, script) => answer(id, script, script ? null : 'There is nothing to read aloud.'),
     }),
-    [onReady, onProgress, onLink, onNavigate, onError, openDoc, path, router],
+    [onReady, onProgress, onLink, onToggleTask, onNavigate, onError, onLost, openDoc, path, highlight, router],
   );
 
   // ── actions ─────────────────────────────────────────────────────────
   const openFind = () => useReaderSession.getState().setFind({ open: true });
-  const toggleSource = () => useReaderSession.getState().setMode(mode === 'source' ? 'rendered' : 'source');
+  const toggleSource = () => {
+    catchUp();
+    useReaderSession.getState().setMode(mode === 'source' ? 'rendered' : 'source');
+  };
   const share = () => {
     if (!doc) return;
     if (doc.inLibrary) void shareFile(path, doc.title);
@@ -519,7 +546,7 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
       }
       detachMarker.current?.();
       detachMarker.current = attachSpeechMarker((index) => viewRef.current?.speakAt(index));
-      speech.start(path, title, script.blocks, script.start);
+      void speech.start(path, title, script);
     } catch (err) {
       toast(`Couldn’t read aloud: ${(err as Error).message}`, 'error');
     }
@@ -534,6 +561,14 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
       sf: 'highlighter',
       hidden: !inLibrary || !native,
       onPress: () => router.push('/notes'),
+    },
+    {
+      key: 'study',
+      label: cards === 1 ? 'Study its flashcard' : `Study its ${cards} flashcards`,
+      icon: 'study',
+      sf: 'rectangle.on.rectangle.angled',
+      hidden: !cards,
+      onPress: () => router.push({ pathname: '/study-session', params: { scope: path } }),
     },
     {
       key: 'speak',
@@ -586,6 +621,11 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
     { key: 'share', label: 'Share', icon: 'share', sf: 'square.and.arrow.up', onPress: share },
   ];
   const shownMenu = menu.filter((item) => !item.hidden);
+
+  const showPlain = () => {
+    catchUp();
+    setPlain(true);
+  };
 
   // The page gave up (it said so), or never came up in time.
   const showTrouble = !!doc && !plain && !error && (trouble.fatal || (!ready && stalled));
@@ -662,6 +702,7 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
             docId={path}
             settings={settings}
             assets={assets}
+            embeds={embeds}
             restore={restore}
             nav={around.nav}
             backlinks={around.backlinks}
@@ -704,7 +745,7 @@ export function ReaderView({ path, anchor, q, embedded = false }: ReaderViewProp
                 If this keeps happening, update “Android System WebView” from the Play Store.
               </Text>
             ) : null}
-            <Pressable onPress={() => setPlain(true)} accessibilityRole="button" style={[styles.errorButton, { backgroundColor: chrome.tint }]}>
+            <Pressable onPress={showPlain} accessibilityRole="button" style={[styles.errorButton, { backgroundColor: chrome.tint }]}>
               <Text style={styles.errorButtonText}>Show plain text</Text>
             </Pressable>
             <Pressable onPress={retry} accessibilityRole="button" style={styles.errorLink}>

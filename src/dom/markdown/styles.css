@@ -256,13 +256,70 @@
   color: var(--faint);
 }
 
+.smk ul.contains-task-list {
+  padding-left: 1.75em;
+}
 .smk li.task-list-item {
   list-style: none;
 }
+/* Drawn by the page. With the space that follows it, a box is as wide as the
+   list's indent, so a line that wraps starts level with the one above it. */
 .smk li.task-list-item input[type='checkbox'] {
-  margin: 0 0.45em 0 -1.3em;
-  vertical-align: -0.1em;
-  accent-color: var(--accent);
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 1.2em;
+  height: 1.2em;
+  margin: 0 0.27em 0 -1.73em;
+  vertical-align: -0.24em;
+  font-size: inherit;
+  border: 1.5px solid var(--faint);
+  border-radius: 0.34em;
+  background: var(--bg);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+.smk li.task-list-item input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  left: 34%;
+  top: 12%;
+  width: 26%;
+  height: 54%;
+  border: solid var(--bg);
+  border-width: 0 0.13em 0.13em 0;
+  transform: rotate(45deg) scale(0.4);
+  opacity: 0;
+  transition:
+    transform 0.12s ease,
+    opacity 0.12s ease;
+}
+.smk li.task-list-item input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.smk li.task-list-item input[type='checkbox']:checked::after {
+  opacity: 1;
+  transform: rotate(45deg) scale(1);
+}
+.smk .embed li.task-list-item input[type='checkbox'] {
+  opacity: 0.6;
+}
+/* A box that can be ticked has room around it for a finger. */
+.smk li.task-list-item input.task {
+  cursor: pointer;
+}
+.smk li.task-list-item input.task::before {
+  content: '';
+  position: absolute;
+  inset: -0.55em -0.6em;
+}
+.smk li.task-list-item input.task:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .smk hr {
@@ -428,6 +485,53 @@
   text-decoration-style: dotted;
 }
 
+/* #tags in the text open the documents sharing them. */
+.smk a.tag-link {
+  padding: 0.08em 0.5em 0.12em;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  font-size: 0.9em;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* ![[Note]]: another note, shown in place. */
+.smk .embed {
+  margin: 1.4em 0;
+  padding: 0.75em 1em 0.85em;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px 14px 14px 4px;
+  background: color-mix(in srgb, var(--surface) 45%, var(--bg));
+}
+.smk .embed-title {
+  display: block;
+  margin-bottom: 0.5em;
+  font-family: var(--font-sans);
+  font-size: 0.8em;
+  font-weight: 700;
+  text-decoration: none;
+}
+.smk .embed-title::after {
+  content: ' ›';
+}
+.smk .embed-body > :first-child {
+  margin-top: 0;
+}
+.smk .embed-body > :last-child {
+  margin-bottom: 0;
+}
+.smk .embed h1 {
+  font-size: 1.35em;
+}
+.smk .embed h2 {
+  font-size: 1.22em;
+}
+.smk .embed h3 {
+  font-size: 1.1em;
+}
+
 .smk .doc-nav {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -528,6 +632,28 @@
   background: var(--k);
   flex: none;
 }
+.smk .callout > .callout-title:last-child {
+  margin-bottom: 0;
+}
+/* A title in the author's own words is a sentence, not a label. */
+.smk .callout-own-title {
+  display: block;
+  position: relative;
+  padding-left: 1em;
+  font-size: 0.94em;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.smk .callout-own-title::before {
+  position: absolute;
+  left: 0;
+  top: 0.42em;
+}
+.smk .callout-own-title a {
+  color: inherit;
+}
 
 .smk details {
   margin: 0.8em 0;
@@ -535,6 +661,42 @@
 .smk details > summary {
   cursor: pointer;
   font-weight: 600;
+}
+
+/* > [!note]- Folded callouts: the title opens them. */
+.smk details.callout {
+  margin: 1.4em 0;
+}
+.smk details.callout > summary {
+  list-style: none;
+  margin: 0;
+  padding-right: 1.4em;
+  position: relative;
+  font-weight: 750;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.smk details.callout > summary.callout-own-title {
+  font-weight: 700;
+}
+.smk details.callout > summary::-webkit-details-marker {
+  display: none;
+}
+.smk details.callout > summary::after {
+  content: '›';
+  position: absolute;
+  right: 0.1em;
+  top: 50%;
+  font-size: 1.5em;
+  line-height: 1;
+  transform: translateY(-56%);
+  transition: transform 0.15s ease;
+}
+.smk details.callout[open] > summary {
+  margin-bottom: 0.5em;
+}
+.smk details.callout[open] > summary::after {
+  transform: translateY(-50%) rotate(90deg);
 }
 
 .smk .callout-answer {
@@ -995,4 +1157,43 @@
   font-family: var(--font-mono);
   font-size: 0.85em;
   overflow-wrap: anywhere;
+}
+
+/* ── flashcards ───────────────────────────────────────────────────────── */
+
+.smk .smk-card {
+  padding-top: 26px;
+  font-size: 1.08em;
+}
+.smk .smk-card-prompt {
+  margin: 0 0 0.9em;
+  font-family: var(--font-sans);
+  font-size: 0.7em;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.smk .smk-card > :nth-child(2) {
+  margin-top: 0;
+}
+.smk .smk-card-answer {
+  margin-top: 1.6em;
+  padding-top: 1.5em;
+  border-top: 1px solid var(--border-strong);
+  animation: smk-reveal 0.18s ease-out;
+}
+.smk .smk-card-answer > :first-child {
+  margin-top: 0;
+}
+@keyframes smk-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .smk .smk-card-answer {
+    animation: none;
+  }
 }

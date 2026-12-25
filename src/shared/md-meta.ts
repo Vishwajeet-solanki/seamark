@@ -1,5 +1,7 @@
+import { countCjk, withoutCjk } from './cjk';
 import { splitFrontmatter } from './frontmatter';
 import { prettifyName } from './order';
+import { inlineTags, uniqueTags } from './tags';
 
 /**
  * What the library knows about a document without rendering it: title,
@@ -67,9 +69,15 @@ function truncate(text: string, max: number): string {
 
 function countWords(text: string): number {
   let n = 0;
-  for (const token of text.split(/\s+/)) if (/[A-Za-z0-9À-￿]/.test(token)) n++;
+  for (const token of text.split(/\s+/)) if (/[\p{L}\p{N}]/u.test(token)) n++;
   return n;
 }
+
+/** Reading speeds: words a minute, and Chinese or Japanese characters a minute. */
+const WORDS_PER_MINUTE = 230;
+const CJK_PER_MINUTE = 400;
+/** Tags kept per document (a pasted list of hashtags is not a description of it). */
+const MAX_TAGS = 60;
 
 export function extractMeta(source: string, fileName: string): DocMeta {
   const { frontmatter, body } = splitFrontmatter(source);
@@ -78,6 +86,7 @@ export function extractMeta(source: string, fileName: string): DocMeta {
   const headings: HeadingMeta[] = [];
   const prose: string[] = [];
   const code: string[] = [];
+  const tags: string[] = [...(frontmatter?.tags ?? [])];
   let firstParagraph: string[] | null = null;
   let paragraph: string[] = [];
   let paragraphDone = false;
@@ -143,6 +152,7 @@ export function extractMeta(source: string, fileName: string): DocMeta {
       continue;
     }
 
+    tags.push(...inlineTags(line));
     const isList = LIST.test(line);
     const isQuote = QUOTE.test(line);
     const isTable = line.trim().startsWith('|');
@@ -164,8 +174,10 @@ export function extractMeta(source: string, fileName: string): DocMeta {
   endParagraph();
 
   const proseText = prose.join('\n');
-  const words = countWords(proseText);
-  const minutes = Math.max(1, Math.round(words / 230 + codeLines / 90 + diagrams * 0.4));
+  // Chinese and Japanese have no spaces between words: there, each character counts as one.
+  const cjk = countCjk(proseText);
+  const spaced = countWords(cjk ? withoutCjk(proseText) : proseText);
+  const minutes = Math.max(1, Math.round(spaced / WORDS_PER_MINUTE + cjk / CJK_PER_MINUTE + codeLines / 90 + diagrams * 0.4));
 
   const h1 = headings.find((h) => h.level === 1)?.text;
   const title = frontmatter?.title || h1 || headings[0]?.text || prettifyName(fileName, false);
@@ -175,11 +187,11 @@ export function extractMeta(source: string, fileName: string): DocMeta {
   return {
     title,
     description,
-    tags: frontmatter?.tags ?? [],
+    tags: uniqueTags(tags).slice(0, MAX_TAGS),
     slug: frontmatter?.slug ?? null,
     date: frontmatter?.date ?? null,
     headings,
-    words,
+    words: spaced + cjk,
     minutes,
     diagrams,
     text: `${proseText}\n${code.join('\n')}`.slice(0, 400_000),

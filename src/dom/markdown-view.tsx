@@ -17,11 +17,14 @@ import {
 } from 'react';
 
 import type { HighlightColor, HighlightMark, TextQuote } from '@/shared/annotations';
+import type { Embeds } from '@/shared/embeds';
 import { hasLeadingH1, splitFrontmatter } from '@/shared/frontmatter';
+import { detectLanguage, languageTag } from '@/shared/language';
 import { PALETTES } from '@/shared/palettes';
 import type { MarkdownViewRef } from '@/shared/reader-ref';
 import type {
   AnnotateRequest,
+  CardFace,
   DiagramPayload,
   DocNav,
   FindResult,
@@ -44,7 +47,7 @@ import { DocFooter, DocHeader, DocLinks } from './markdown/components/doc-header
 import { PageBoundary } from './markdown/components/page-boundary';
 import { SelectionBar } from './markdown/components/selection-bar';
 import { SourceView } from './markdown/components/source-view';
-import { ReaderContext, type ReaderContextValue } from './markdown/context';
+import { ReaderContext, TaskContext, type ReaderContextValue, type TaskContextValue } from './markdown/context';
 import { Finder } from './markdown/find';
 import { injectKatexFonts } from './markdown/katex-fonts';
 import { exportPage, markSpeaking, speechScript } from './markdown/page-tools';
@@ -64,6 +67,7 @@ export interface MarkdownViewProps {
   docId: string;
   settings: ReaderSettings;
   assets?: Record<string, string> | null;
+  embeds?: Embeds | null;
   restore?: RestorePoint | null;
   nav?: DocNav | null;
   /** Documents linking here ("Linked from"). */
@@ -71,12 +75,14 @@ export interface MarkdownViewProps {
   /** Whether selections can become highlights and notes (library documents). */
   annotatable?: boolean;
   mode?: ViewMode;
+  card?: CardFace | null;
   ref?: Ref<MarkdownViewRef>;
   dom?: import('expo/dom').DOMProps;
   onReady?: () => Promise<void>;
   onOutline?: (items: OutlineItem[]) => Promise<void>;
   onProgress?: (progress: ProgressInfo) => Promise<void>;
-  onLink?: (href: string) => Promise<void>;
+  onLink?: (href: string, from: string | null) => Promise<void>;
+  onToggleTask?: (line: number, checked: boolean) => Promise<void>;
   onOpenDiagram?: (payload: DiagramPayload) => Promise<void>;
   onOpenImage?: (payload: ImagePayload) => Promise<void>;
   onOpenTable?: (payload: TablePayload) => Promise<void>;
@@ -143,7 +149,7 @@ function send<A extends unknown[]>(fn: ((...args: A) => Promise<void>) | undefin
  * Runs in a WebView on iOS and Android (a DOM component) and inline on web.
  */
 export default function MarkdownView(props: MarkdownViewProps) {
-  const { markdown, docId, settings, assets, restore, nav, backlinks, annotatable = false, mode = 'rendered', ref } = props;
+  const { markdown, docId, settings, assets, embeds, restore, nav, backlinks, annotatable = false, mode = 'rendered', card, ref } = props;
 
   // Native actions may be re-created on every prop update; always call the latest.
   const actions = useRef(props);
@@ -169,11 +175,18 @@ export default function MarkdownView(props: MarkdownViewProps) {
 
   const { frontmatter, body } = useMemo(() => splitFrontmatter(markdown ?? ''), [markdown]);
   const leadingH1 = useMemo(() => hasLeadingH1(body), [body]);
-  const lang = typeof frontmatter?.raw.lang === 'string' ? frontmatter.raw.lang : 'en';
+  // As the document says, else as it reads: it picks the voice, the hyphenation and the CJK glyphs.
+  const language = useMemo(
+    () => languageTag(frontmatter?.raw.lang ?? frontmatter?.raw.language) ?? detectLanguage(card ? `${card.front}\n${card.back}` : body),
+    [frontmatter, body, card],
+  );
+  const lang = language ?? 'en';
 
   const [finder] = useState(() => new Finder([articleRef, rootRef], hostRef));
   const [annotator] = useState(() => new Annotator(articleRef));
   const annotating = annotatable && mode === 'rendered';
+  // Checklist items ticked since the page got `markdown` (see "checklists" below).
+  const [ticked, setTicked] = useState<{ markdown: string; lines: Record<number, boolean> } | null>(null);
 
   // ── page setup ────────────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -296,9 +309,12 @@ export default function MarkdownView(props: MarkdownViewProps) {
   }, []);
 
   // Code colouring, diagrams and unfolding answers replace parts of the page: re-anchor after them.
+  // Back from the source view the article itself is new, so the highlights anchor to it at once.
   useEffect(() => {
     const article = articleRef.current;
-    if (!article || typeof MutationObserver === 'undefined') return;
+    if (!article) return;
+    if (annotator.count) reportMissing(annotator.refresh());
+    if (typeof MutationObserver === 'undefined') return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const mo = new MutationObserver(() => {
       if (!annotator.count) return;
@@ -423,6 +439,9 @@ export default function MarkdownView(props: MarkdownViewProps) {
       clearSelection() {
         document.getSelection()?.removeAllRanges();
       },
+      clearTicks() {
+        setTicked(null);
+      },
       exportPage(requestId) {
         const id = String(requestId);
         const article = articleRef.current;
@@ -437,13 +456,13 @@ export default function MarkdownView(props: MarkdownViewProps) {
       },
       speechScript(requestId) {
         const article = articleRef.current;
-        send(actions.current.onSpeech, String(requestId), article ? speechScript(article) : null);
+        send(actions.current.onSpeech, String(requestId), article ? { ...speechScript(article), lang: language } : null);
       },
       speakAt(index) {
         markSpeaking(Number(index));
       },
     }),
-    [finder, annotator, scrollToElement, reportMissing, layout],
+    [finder, annotator, scrollToElement, reportMissing, layout, language],
   );
 
   // ── clicks: links, images, highlights ─────────────────────────────────
@@ -454,12 +473,18 @@ export default function MarkdownView(props: MarkdownViewProps) {
       const href = link.getAttribute('href') ?? '';
       event.preventDefault();
       if (!href) return;
-      if (href.startsWith('#')) {
+      if (href.startsWith('tag:')) {
+        if (native) send(actions.current.onTag, link.textContent?.replace(/^#/, '') ?? '');
+        return;
+      }
+      // Links inside an embedded note lead from that note.
+      const from = link.closest('[data-from]')?.getAttribute('data-from') ?? null;
+      if (href.startsWith('#') && !from) {
         const el = anchorTarget(href.slice(1));
         if (el) scrollToElement(el);
         return;
       }
-      send(actions.current.onLink, href);
+      send(actions.current.onLink, href, from);
       return;
     }
     const img = target.closest('img');
@@ -467,7 +492,7 @@ export default function MarkdownView(props: MarkdownViewProps) {
       send(actions.current.onOpenImage, { src: img.getAttribute('src') ?? '', alt: img.getAttribute('alt') ?? '' });
       return;
     }
-    if (annotating && !target.closest('button, summary') && document.getSelection()?.isCollapsed !== false) {
+    if (annotating && !target.closest('button, summary, input') && document.getSelection()?.isCollapsed !== false) {
       const id = annotator.hitTest(event.clientX, event.clientY);
       if (id) send(actions.current.onOpenHighlight, id);
     }
@@ -479,7 +504,9 @@ export default function MarkdownView(props: MarkdownViewProps) {
     () => ({
       theme: settings.theme,
       diagramLayout: settings.diagramLayout,
+      foldAnswers: settings.foldAnswers,
       assets: assets ?? {},
+      embeds: embeds ?? {},
       copy: (text) => send(actions.current.onCopy, text),
       expandDiagram: (payload) => send(actions.current.onOpenDiagram, payload),
       expandTable: (payload) => send(actions.current.onOpenTable, payload),
@@ -492,8 +519,40 @@ export default function MarkdownView(props: MarkdownViewProps) {
         }, 120);
       },
     }),
-    [settings.theme, settings.diagramLayout, assets, finder, emitProgress],
+    [settings.theme, settings.diagramLayout, settings.foldAnswers, assets, embeds, finder, emitProgress],
   );
+
+  // ── checklists ────────────────────────────────────────────────────────
+  // A tick shows at once and is saved by the app. The page keeps its own note of it, rather than
+  // getting the whole document back for one character.
+  const linesBefore = useMemo(() => (markdown ?? '').split('\n').length - body.split('\n').length, [markdown, body]);
+  const tasks = useMemo<TaskContextValue | null>(() => {
+    if (!annotatable) return null;
+    const changed = ticked?.markdown === markdown ? ticked.lines : {};
+    return {
+      changed,
+      toggle: (line, checked) => {
+        setTicked((t) => ({ markdown, lines: { ...(t?.markdown === markdown ? t.lines : {}), [line]: checked } }));
+        send(actions.current.onToggleTask, line + linesBefore, checked);
+      },
+    };
+  }, [annotatable, ticked, markdown, linesBefore]);
+
+  // ── flashcards ────────────────────────────────────────────────────────
+  const answerRef = useRef<HTMLDivElement>(null);
+  const cardKey = card?.key;
+  const revealed = !!card?.revealed;
+  useLayoutEffect(() => {
+    if (cardKey !== undefined) hostRef.current?.to(0);
+  }, [cardKey]);
+  useEffect(() => {
+    const host = hostRef.current;
+    const answer = answerRef.current;
+    if (!revealed || !host || !answer) return;
+    // A long question leaves its answer below the screen: bring its beginning up.
+    const at = host.offsetOf(answer);
+    if (at > host.top() + host.viewport() * 0.6) host.to(at - 24, true);
+  }, [revealed, cardKey]);
 
   const style = {
     '--fs': `${settings.fontSize}px`,
@@ -515,7 +574,17 @@ export default function MarkdownView(props: MarkdownViewProps) {
         style={style}
         onClick={onClick}>
         <PageBoundary onError={(message) => send(actions.current.onError, message, true)}>
-          {mode === 'source' ? (
+          {card ? (
+            <div className="smk-article smk-card">
+              <p className="smk-card-prompt">{card.prompt}</p>
+              <Article key={card.key} markdown={card.front} foldAnswers={false} embedded />
+              {card.revealed ? (
+                <div ref={answerRef} className="smk-card-answer">
+                  <Article markdown={card.back} foldAnswers={false} embedded />
+                </div>
+              ) : null}
+            </div>
+          ) : mode === 'source' ? (
             <div className="smk-article">
               <SourceView markdown={markdown ?? ''} />
             </div>
@@ -529,7 +598,9 @@ export default function MarkdownView(props: MarkdownViewProps) {
                   onTag={native ? (tag) => send(actions.current.onTag, tag) : null}
                 />
               ) : null}
-              <Article markdown={body} foldAnswers={settings.foldAnswers} />
+              <TaskContext value={tasks}>
+                <Article markdown={body} foldAnswers={settings.foldAnswers} />
+              </TaskContext>
               <DocLinks backlinks={backlinks} onOpen={(path) => send(actions.current.onOpenDoc, path)} />
               <DocFooter nav={nav} onNavigate={(path) => send(actions.current.onNavigate, path)} />
             </article>

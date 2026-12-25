@@ -18,7 +18,7 @@ function readTagged(tag: string, _version: number) {
   return docsWithTag(tag).map((d) => docEntry(d, progress));
 }
 
-/** Every document tagged with one tag (from their frontmatter). */
+/** Every document carrying one tag, in its frontmatter or its text. */
 export default function TagScreen() {
   const { name = '' } = useLocalSearchParams<{ name: string }>();
   const router = useRouter();

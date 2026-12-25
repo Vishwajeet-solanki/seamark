@@ -28,13 +28,23 @@ export async function lockAvailability(): Promise<{ ok: boolean; reason?: string
   }
 }
 
+/**
+ * Whether the phone is asking for the owner right now. On Android 10 and
+ * older the PIN or pattern screen is a separate screen, so Seamark goes to the
+ * background and comes back while it is up: that is not time away.
+ */
+let confirming = false;
+
 /** Asks the phone to confirm it's its owner. */
 export async function confirmOwner(prompt = 'Unlock Seamark'): Promise<boolean> {
+  confirming = true;
   try {
     const result = await LocalAuthentication.authenticateAsync({ promptMessage: prompt, cancelLabel: 'Cancel', disableDeviceFallback: false });
     return result.success;
   } catch {
     return false;
+  } finally {
+    confirming = false;
   }
 }
 
@@ -52,7 +62,7 @@ export function AppLockGate() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') {
-        away.current ??= Date.now();
+        if (!confirming) away.current ??= Date.now();
       } else if (state === 'active') {
         const since = away.current;
         away.current = null;

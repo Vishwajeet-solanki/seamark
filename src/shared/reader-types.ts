@@ -86,10 +86,23 @@ export interface PageExport {
   lang: string;
 }
 
-/** The page's paragraphs for reading aloud, and the one the reader is at. */
+/** The page's paragraphs for reading aloud, the one the reader is at, and their language (null when it isn't clear). */
 export interface SpeechScript {
   blocks: string[];
   start: number;
+  lang: string | null;
+}
+
+/** A flashcard shown in place of a document (the study screen). */
+export interface CardFace {
+  /** Changes with every card, so each starts at its top. */
+  key: string;
+  /** What is being asked: "Question", "Fill the gap". */
+  prompt: string;
+  /** Markdown. */
+  front: string;
+  back: string;
+  revealed: boolean;
 }
 
 /** The reader selected text and chose a highlight colour, or "Note". */

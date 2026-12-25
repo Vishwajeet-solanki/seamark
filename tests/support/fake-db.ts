@@ -7,6 +7,8 @@
 import type { DocRow, RecentDoc, SourceRow } from '@/lib/db';
 import type { Highlight } from '@/shared/annotations';
 import type { BackupRecords } from '@/shared/backup';
+import type { Draft } from '@/shared/drafts';
+import type { Review } from '@/shared/study';
 
 const docs = new Map<string, DocRow>();
 /** Paths with a reading position or favourite (the real tables are keyed by path too). */
@@ -14,6 +16,8 @@ const remembered = new Set<string>();
 const favorites = new Map<string, number>();
 const highlights = new Map<string, Highlight>();
 const sources = new Map<string, SourceRow>();
+const reviews = new Map<string, Review>();
+const drafts = new Map<string, Draft>();
 
 function row(path: string): DocRow {
   const name = path.slice(path.lastIndexOf('/') + 1);
@@ -44,6 +48,8 @@ export function resetFakeDb() {
   favorites.clear();
   highlights.clear();
   sources.clear();
+  reviews.clear();
+  drafts.clear();
 }
 
 /** Gives documents a reading position / favourite. */
@@ -63,6 +69,8 @@ export function forgetDocs(paths: string[]) {
     remembered.delete(path);
     favorites.delete(path);
     for (const [id, h] of highlights) if (h.path === path) highlights.delete(id);
+    for (const [id, r] of reviews) if (r.path === path) reviews.delete(id);
+    drafts.delete(path);
   }
 }
 
@@ -128,6 +136,16 @@ export function renamePaths(from: string, to: string) {
     sources.delete(path);
     sources.set(swap(path), { ...source, path: swap(path) });
   }
+  for (const [key, r] of [...reviews]) {
+    if (!inside(r.path, from)) continue;
+    reviews.delete(key);
+    putReview({ ...r, path: swap(r.path) });
+  }
+  for (const [path, draft] of [...drafts]) {
+    if (!inside(path, from)) continue;
+    drafts.delete(path);
+    drafts.set(swap(path), { ...draft, path: swap(path) });
+  }
 }
 
 export function progressByPath(): Map<string, number> {
@@ -150,6 +168,28 @@ export function highlightsFor(path: string): Highlight[] {
 
 export function allHighlights(): Highlight[] {
   return [...highlights.values()];
+}
+
+// ── drafts and studying ─────────────────────────────────────────────────
+
+export function getDraft(path: string): Draft | null {
+  return drafts.get(path) ?? null;
+}
+
+export function saveDraft(draft: Draft) {
+  drafts.set(draft.path, { ...draft });
+}
+
+export function deleteDraft(path: string) {
+  drafts.delete(path);
+}
+
+export function putReview(review: Review) {
+  reviews.set(`${review.path}|${review.card}`, { ...review });
+}
+
+export function reviewsUnder(under = ''): Review[] {
+  return [...reviews.values()].filter((r) => !under || inside(r.path, under));
 }
 
 // ── sources ─────────────────────────────────────────────────────────────
@@ -185,6 +225,8 @@ export function backupRecords(): BackupRecords {
     reading: [...remembered].map((path) => ({ path, fraction: 0.5, headingId: null, offset: 0, openedAt: 1, finished: false })),
     highlights: allHighlights(),
     sources: allSources().map((s) => ({ path: s.path, kind: s.kind, spec: s.spec, revision: s.revision, files: s.files, addedAt: s.addedAt, updatedAt: s.updatedAt })),
+    reviews: reviewsUnder(),
+    studyDays: [],
   };
 }
 
@@ -192,6 +234,7 @@ export function restoreRecords(records: BackupRecords) {
   for (const f of records.favorites) favorites.set(f.path, f.addedAt);
   for (const r of records.reading) remembered.add(r.path);
   for (const h of records.highlights) if (!highlights.has(h.id)) putHighlight(h);
+  for (const r of records.reviews) putReview(r);
   for (const s of records.sources) {
     if (sources.has(s.path)) continue;
     saveSource({ ...(s as unknown as SourceRow), checkedAt: null });

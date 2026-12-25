@@ -20,6 +20,8 @@ export interface MarkdownViewRef extends DOMImperativeFactory {
   /** Scrolls to a highlight and briefly emphasises it. */
   scrollToHighlight: (id: BridgeValue) => void;
   clearSelection: () => void;
+  /** A tick couldn't be saved: checklist boxes go back to what the document says. */
+  clearTicks: () => void;
   /** A printable copy of the page → `onExport(requestId, …)`. */
   exportPage: (requestId: BridgeValue) => void;
   /** The paragraphs to read aloud → `onSpeech(requestId, …)`. */

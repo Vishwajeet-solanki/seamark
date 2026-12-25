@@ -7,9 +7,10 @@ import { ContinueReading } from '@/components/library/continue-reading';
 import { EmptyLibrary } from '@/components/library/empty-library';
 import { EntryList } from '@/components/library/entry-list';
 import { SectionTitle } from '@/components/library/entry-rows';
+import { HomeNotices } from '@/components/library/home-notices';
 import { TOOLBAR_ICONS } from '@/components/toolbar-icons';
 import { useImport } from '@/hooks/use-import';
-import { favoriteDocs, progressByPath } from '@/lib/db';
+import { docTitles, favoriteDocs, progressByPath } from '@/lib/db';
 import { GUIDE_PATH } from '@/lib/documents';
 import { continueReading, docEntry, listFolder } from '@/lib/library';
 import { exportFolder } from '@/lib/library-actions';
@@ -24,12 +25,13 @@ import { useChrome } from '@/theme/chrome';
  * see "Reading the library during render" in src/lib/library.ts.
  */
 function readHome(_version: number) {
-  if (Platform.OS === 'web') return { entries: [], recents: [], favorites: [] };
+  if (Platform.OS === 'web') return { entries: [], recents: [], favorites: [], documents: 0 };
   const progressMap = progressByPath();
   return {
     entries: listFolder(''),
     recents: continueReading(8),
     favorites: favoriteDocs().map((d) => docEntry(d, progressMap)),
+    documents: docTitles().size,
   };
 }
 
@@ -50,6 +52,7 @@ export default function LibraryScreen() {
       title: 'Library',
       actions: [
         { label: 'Back up the library…', icon: 'export', onPress: () => void exportFolder('') },
+        { label: 'All notes and highlights', icon: 'highlight', onPress: () => router.push('/all-notes') },
         { label: 'Imports and linked folders', icon: 'update', onPress: () => router.push('/sources') },
         { label: 'Search everything', icon: 'search', onPress: () => router.navigate('/search') },
       ],
@@ -62,6 +65,7 @@ export default function LibraryScreen() {
           Indexing {progress.done} of {progress.total}…
         </Text>
       ) : null}
+      {Platform.OS !== 'web' ? <HomeNotices documents={data.documents} chrome={chrome} /> : null}
       {data.recents.length ? (
         <>
           <SectionTitle chrome={chrome}>Continue reading</SectionTitle>

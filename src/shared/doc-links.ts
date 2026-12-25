@@ -9,7 +9,7 @@ import { basename, dirname, extensionOf, isDocName, isImageName, normalizePath, 
  *   [[Note#Heading]]         …at that heading
  *   [[Note|shown text]]      …shown as "shown text"
  *   ![[diagram.png]]         an image, found beside the document or in its book
- *   ![[Note]]                an embedded note: shown as a link to it
+ *   ![[Note]]                that note's content, shown in place (see shared/embeds)
  *
  * In the page a wiki link becomes `wiki:<target>#<heading-id>`; the app
  * resolves it against the library when it is tapped.
@@ -18,6 +18,8 @@ import { basename, dirname, extensionOf, isDocName, isImageName, normalizePath, 
 export interface WikiLink {
   target: string;
   heading: string | null;
+  /** `[[Note#^block-id]]`: one paragraph of the document. */
+  block: string | null;
   alias: string | null;
 }
 
@@ -30,9 +32,11 @@ export function parseWikiInner(inner: string): WikiLink {
   const rest = pipe >= 0 ? inner.slice(0, pipe) : inner;
   const hash = rest.indexOf('#');
   const target = (hash >= 0 ? rest.slice(0, hash) : rest).trim();
-  // [[Note#^block-id]] points at a block; Seamark goes to the document.
-  const heading = hash >= 0 ? rest.slice(hash + 1).trim() : '';
-  return { target, heading: heading && !heading.startsWith('^') ? heading : null, alias };
+  const part = hash >= 0 ? rest.slice(hash + 1).trim() : '';
+  // A link to a block opens the document; only an embed shows just that block.
+  if (part.startsWith('^')) return { target, heading: null, block: part.slice(1).trim() || null, alias };
+  // [[Note#Chapter#Section]] names the way down to a heading; the last one is where it goes.
+  return { target, heading: part.split('#').pop()!.trim() || null, block: null, alias };
 }
 
 export function wikiHref(target: string, anchor: string | null): string {
@@ -60,7 +64,7 @@ export function parseWikiHref(href: string): { target: string; anchor: string | 
 export function wikiKey(target: string): string {
   const unixy = target.replace(/\\/g, '/').trim().replace(/^(\.\/)+/, '').replace(/^\/+/, '');
   const noExt = isDocName(unixy) ? stripExtension(unixy) : unixy;
-  return noExt.toLowerCase().replace(/\s+/g, ' ').trim();
+  return noExt.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 /** Whether a wiki target names an image (or other attachment) rather than a document. */
@@ -91,7 +95,7 @@ export function resolveWikiTarget(target: string, fromPath: string, docs: Iterab
   const byName: string[] = [];
   const byTitle: string[] = [];
   for (const doc of docs) {
-    const stem = stripExtension(doc.path).toLowerCase();
+    const stem = stripExtension(doc.path).normalize('NFC').toLowerCase();
     if (stem === key || stem.endsWith(`/${key}`)) byName.push(doc.path);
     else if (doc.title && doc.title.toLowerCase().replace(/\s+/g, ' ').trim() === key) byTitle.push(doc.path);
   }

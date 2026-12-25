@@ -17,7 +17,7 @@ import {
   type RecentDoc,
   type SourceKind,
 } from './db';
-import { dirAt } from './storage';
+import { dirAt, isOldDatabaseFolder, nameOf } from './storage';
 
 /*
  * Reading the library during render
@@ -131,10 +131,11 @@ export function listFolder(folder: string): LibraryEntry[] {
 
   const entries: LibraryEntry[] = [];
   for (const child of children) {
-    const name = child.name;
-    if (!name || isHiddenName(name) || (!folder && name === 'SQLite')) continue;
+    const name = nameOf(child);
+    if (!name || isHiddenName(name)) continue;
     const path = childPath(folder, name);
     if (child instanceof Directory) {
+      if (isOldDatabaseFolder(path, child)) continue;
       const list = below.get(name) ?? [];
       if (!folder && name === UNCLASSIFIED && list.length === 0 && isEmptyFolder(child)) continue;
       const overview = overviewOf(list.filter((d) => d.folder === path));

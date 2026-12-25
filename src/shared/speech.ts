@@ -14,7 +14,7 @@ export function speechChunks(text: string, max = SPEECH_CHUNK): string[] {
   if (!clean) return [];
   if (clean.length <= max) return [clean];
 
-  const sentences = clean.match(/[^.!?…]+(?:[.!?…]+["'’”)\]]*|$)\s*/g) ?? [clean];
+  const sentences = clean.match(/[^.!?…。！？]+(?:[.!?…。！？]+["'’”」』)\]]*|$)\s*/g) ?? [clean];
   const chunks: string[] = [];
   let current = '';
   const flush = () => {

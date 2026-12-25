@@ -2,14 +2,20 @@ import { slug } from 'github-slugger';
 import type { Link, Parent, PhrasingContent, Root, Text } from 'mdast';
 import { SKIP, visit } from 'unist-util-visit';
 
-import { parseWikiInner, WIKI_LINK_PATTERN, wikiHref } from '@/shared/doc-links';
+import { isAttachmentTarget, parseWikiInner, WIKI_LINK_PATTERN, wikiHref } from '@/shared/doc-links';
+import { embedHref } from '@/shared/embeds';
 import { basename, isImageName } from '@/shared/paths';
+
+// The selector after the arrow keeps phones from drawing it as an emoji.
+const EMBED_MARK = '↪\uFE0E';
 
 /**
  * Obsidian-style links: `[[Note]]`, `[[Note#Heading|shown text]]`, and image
  * embeds `![[diagram.png]]`. Links become `wiki:` addresses the app resolves
  * against the library when tapped (heading parts become the same ids
- * rehype-slug gives headings); image embeds become ordinary images.
+ * rehype-slug gives headings); image embeds become ordinary images. A note
+ * embedded on a line of its own, `![[Note]]`, is a link marked `wiki-embed`:
+ * the page shows the note there when the app could read it.
  *
  * Text inside code, and inside links already, is left alone.
  */
@@ -27,7 +33,8 @@ export function remarkWikiLinks() {
         last = at + match[0].length;
 
         const embed = match[1] === '!';
-        const { target, heading, alias } = parseWikiInner(match[2]!);
+        const parts = parseWikiInner(match[2]!);
+        const { target, heading, alias } = parts;
         if (embed && isImageName(basename(target))) {
           // ![[shot.png|300]]: the part after | is a size in Obsidian, otherwise alt text.
           const alt = alias && !/^\d+(x\d+)?$/.test(alias) ? alias : basename(target);
@@ -39,11 +46,13 @@ export function remarkWikiLinks() {
           continue;
         }
         const label = alias ?? (target ? (heading ? `${target} › ${heading}` : target) : heading!);
+        const alone = parent.type === 'paragraph' && parent.children.length === 1 && node.value.trim() === match[0];
+        const inPlace = embed && alone && !!target && !isAttachmentTarget(target);
         const link: Link = {
           type: 'link',
-          url: target ? wikiHref(target, heading ? slug(heading) : null) : `#${slug(heading!)}`,
-          children: [{ type: 'text', value: embed ? `↪ ${label}` : label }],
-          data: { hProperties: { className: ['wiki-link'] } },
+          url: inPlace ? embedHref(parts) : target ? wikiHref(target, heading ? slug(heading) : null) : `#${slug(heading!)}`,
+          children: [{ type: 'text', value: embed ? `${EMBED_MARK} ${label}` : label }],
+          data: { hProperties: { className: inPlace ? ['wiki-link', 'wiki-embed'] : ['wiki-link'] } },
         };
         out.push(link);
       }

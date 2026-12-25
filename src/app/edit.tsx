@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   BackHandler,
   KeyboardAvoidingView,
   Platform,
@@ -16,10 +17,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useEvent } from '@/hooks/use-event';
-import { getDoc } from '@/lib/db';
-import { saveDocumentText } from '@/lib/editing';
+import { deleteDraft, getDoc, getDraft, saveDraft } from '@/lib/db';
+import { currentText, saveDocumentText } from '@/lib/editing';
 import { linkedSourceOf } from '@/lib/linked';
-import { fileAt } from '@/lib/storage';
+import { DRAFT_EVERY, draftOffer, timeAgo } from '@/shared/drafts';
+import { hashText } from '@/shared/hash';
 import {
   insertCodeBlock,
   insertLink,
@@ -58,6 +60,10 @@ const TOOLS: Tool[] = [
  * A plain Markdown editor for quick changes and new notes: the text, and a
  * row of formatting buttons above the keyboard. Saving re-indexes the
  * document and reloads it wherever it is open.
+ *
+ * What isn't saved yet is stored as a draft every few seconds, and at once
+ * when the app goes to the background: if the phone closes the app, opening
+ * the document's editor again offers it back.
  */
 export default function EditScreen() {
   const { path = '', fresh } = useLocalSearchParams<{ path: string; fresh?: string }>();
@@ -71,20 +77,48 @@ export default function EditScreen() {
   const selection = useRef<Selection>({ start: 0, end: 0 });
   const [forced, setForced] = useState<Selection | undefined>(undefined);
   const leaving = useRef(false);
+  /** The draft in the database, as far as this editor knows (null: none). */
+  const stored = useRef<string | null>(null);
   const [title] = useState(() => getDoc(path)?.title ?? basename(path));
   const [linked] = useState(() => !!linkedSourceOf(path));
   const dirty = text !== null && text !== original;
 
   useEffect(() => {
     let live = true;
-    fileAt(path)
-      .text()
+    currentText(path)
       .then((content) => {
         if (!live) return;
+        if (content === null) throw new Error('it is no longer in the library.');
         setText(content);
         setOriginal(content);
         // A new note: the cursor goes after its title, ready to write.
         if (fresh) setForced({ start: content.length, end: content.length });
+
+        const draft = getDraft(path);
+        const offer = draftOffer(draft, content, hashText(content));
+        if (!draft || offer === 'none') {
+          if (draft) deleteDraft(path);
+          return;
+        }
+        const when = timeAgo(draft.updatedAt, Date.now());
+        Alert.alert(
+          'Restore your unsaved changes?',
+          offer === 'conflict'
+            ? `You were editing this document ${when}, and it has changed since. Restoring brings back your version; nothing is replaced until you save.`
+            : `Seamark closed while you were editing this document ${when}. What you wrote was kept.`,
+          [
+            { text: 'Discard them', style: 'destructive', onPress: () => deleteDraft(path) },
+            {
+              text: 'Restore',
+              onPress: () => {
+                stored.current = draft.text;
+                setText(draft.text);
+              },
+            },
+          ],
+          // The answer decides the draft's fate, so a tap beside the question isn't one.
+          { cancelable: false },
+        );
       })
       .catch((err: unknown) => live && setError(err instanceof Error ? err.message : String(err)));
     return () => {
@@ -92,8 +126,39 @@ export default function EditScreen() {
     };
   }, [path, fresh]);
 
+  const keepDraft = useEvent(() => {
+    if (leaving.current || text === null) return;
+    try {
+      if (dirty) {
+        if (stored.current === text) return;
+        saveDraft({ path, text, base: hashText(original), updatedAt: Date.now() });
+        stored.current = text;
+      } else if (stored.current !== null) {
+        // Changed back to how it was: nothing left to restore.
+        deleteDraft(path);
+        stored.current = null;
+      }
+    } catch {
+      // the next one, in a few seconds, tries again
+    }
+  });
+
+  useEffect(() => {
+    const timer = setInterval(keepDraft, DRAFT_EVERY);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') keepDraft();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+      // Closed some other way than Save or Discard (a link opened over it): kept.
+      keepDraft();
+    };
+  }, [keepDraft]);
+
   const close = useEvent(() => {
     leaving.current = true;
+    deleteDraft(path);
     if (fresh) router.replace({ pathname: '/read', params: { path } });
     else router.back();
   });
@@ -119,10 +184,26 @@ export default function EditScreen() {
     return () => sub.remove();
   }, [dirty, leave]);
 
+  /** Asks before saving over a version newer than the one this edit started from. */
+  const replaceNewer = () =>
+    new Promise<boolean>((resolve) =>
+      Alert.alert(
+        'This document changed while you were editing',
+        'Saving replaces the newer version with yours.',
+        [
+          { text: 'Keep editing', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Replace it', style: 'destructive', onPress: () => resolve(true) },
+        ],
+        { cancelable: false },
+      ),
+    );
+
   const save = async () => {
     if (text === null || saving) return;
     setSaving(true);
     try {
+      const now = await currentText(path);
+      if (now !== null && now !== original && now !== text && !(await replaceNewer())) return;
       const { linkedError } = await saveDocumentText(path, text);
       setOriginal(text);
       useLibrary.getState().docsChanged([path]);

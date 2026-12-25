@@ -14,6 +14,9 @@ import { useLibrary } from '@/stores/library';
 import { toast } from '@/stores/toast';
 import { useChrome } from '@/theme/chrome';
 
+// Deeper folders line up here, so their names still have room on a phone.
+const MAX_INDENT = 8;
+
 interface Row {
   path: string;
   label: string;
@@ -85,7 +88,7 @@ export default function MoveSheet() {
             accessibilityState={{ disabled: !item.allowed }}
             style={({ pressed }) => [
               styles.row,
-              { paddingLeft: 18 + item.depth * 18, opacity: item.allowed ? 1 : 0.4, backgroundColor: pressed ? chrome.card : 'transparent' },
+              { paddingLeft: 18 + Math.min(item.depth, MAX_INDENT) * 18, opacity: item.allowed ? 1 : 0.4, backgroundColor: pressed ? chrome.card : 'transparent' },
             ]}>
             <Icon name={item.path ? (item.path === UNCLASSIFIED ? 'unclassified' : 'folder') : 'library'} size={20} color={chrome.tint} />
             <Text style={[styles.label, { color: chrome.text }]} numberOfLines={1}>

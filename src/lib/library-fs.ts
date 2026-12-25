@@ -5,7 +5,7 @@ import { compareBookOrder } from '@/shared/order';
 import { basename, dirname, isHiddenName, safeFileName, uniqueName } from '@/shared/paths';
 
 import { deleteDocs, deleteSourcesUnder, docsUnder, forgetDocs, renamePaths, sourceContaining } from './db';
-import { dirAt, fileAt, libraryRoot } from './storage';
+import { assertPathFits, dirAt, fileAt, isOldDatabaseFolder, libraryRoot, nameOf } from './storage';
 
 /**
  * File-system operations on the library: folders, moves, renames, and keeping
@@ -48,7 +48,12 @@ function exists(path: string): boolean {
 
 /** A name for a new entry in `parent` that does not collide with what is there. */
 export function freeChildName(parent: string, name: string): string {
-  return uniqueName(safeFileName(name), (candidate) => exists(childPath(parent, candidate)));
+  return freeName(parent, safeFileName(name));
+}
+
+/** The same for something the library already has: its name stays exactly as it is, unless it is taken. */
+function freeName(parent: string, name: string): string {
+  return uniqueName(name, (candidate) => exists(childPath(parent, candidate)));
 }
 
 export function ensureFolder(path: string): Directory {
@@ -62,8 +67,22 @@ export function createFolder(parent: string, name: string): string {
   if (parent && linkedAt(parent)) throw new Error('Folders inside a linked phone folder are made on the phone, in your files app.');
   ensureFolder(parent);
   const path = childPath(parent, freeChildName(parent, name || 'New folder'));
+  assertPathFits(path);
   ensureFolder(path);
   return path;
+}
+
+/** Whether the phone could still open `path`, and everything inside it, at `target`. Throws when not. */
+function assertFits(path: string, target: string, kind: 'folder' | 'file') {
+  assertPathFits(target);
+  const walk = (dir: Directory, to: string) => {
+    for (const entry of dir.list()) {
+      const inside = childPath(to, nameOf(entry));
+      assertPathFits(inside);
+      if (entry instanceof Directory) walk(entry, inside);
+    }
+  };
+  if (kind === 'folder') walk(dirAt(path), target);
 }
 
 /** Moves a document or folder into `dest` ("" = top level for folders). Returns the new path. */
@@ -75,7 +94,8 @@ export async function moveEntry(path: string, dest: string): Promise<string> {
   const check = checkMove(path, kind === 'folder', dest);
   if (!check.ok) throw new Error(check.reason);
   ensureFolder(dest);
-  const target = childPath(dest, freeChildName(dest, basename(path)));
+  const target = childPath(dest, freeName(dest, basename(path)));
+  assertFits(path, target, kind);
   if (kind === 'file') await fileAt(path).move(fileAt(target));
   else await dirAt(path).move(new Directory(libraryRoot(), ...target.split('/')));
   renamePaths(path, target);
@@ -90,9 +110,11 @@ export function renameEntry(path: string, newName: string): string {
   const clean = safeFileName(newName);
   const target = childPath(dirname(path), clean);
   if (target === path) return path;
-  // A change of letter case only is the same entry on case-insensitive file systems.
-  const caseOnly = target.toLowerCase() === path.toLowerCase();
-  if (!caseOnly && exists(target)) throw new Error('Something with that name is already there.');
+  // When only capitals or accents change, what "exists" may be this very entry: see what is really listed.
+  const letters = (p: string) => p.normalize('NFC').toLowerCase();
+  const taken = letters(target) === letters(path) ? dirAt(dirname(path)).list().some((e) => nameOf(e) === clean) : exists(target);
+  if (taken) throw new Error('Something with that name is already there.');
+  assertFits(path, target, kind);
   if (kind === 'file') fileAt(path).rename(clean);
   else dirAt(path).rename(clean);
   renamePaths(path, target);
@@ -111,7 +133,7 @@ export function deleteEntry(path: string) {
   if (kind === 'file') fileAt(path).delete();
   else if (kind === 'folder' && path) dirAt(path).delete();
   deleteDocs(docs);
-  forgetDocs(docs);
+  forgetDocs([...docs, path]);
   if (path) deleteSourcesUnder(path);
 }
 
@@ -126,11 +148,11 @@ export async function tidyLooseDocuments(): Promise<number> {
   } catch {
     return 0;
   }
-  const loose = looseRootDocs(entries.map((e) => ({ name: e.name, isDirectory: e instanceof Directory })));
+  const loose = looseRootDocs(entries.map((e) => ({ name: nameOf(e), isDirectory: e instanceof Directory })));
   if (!loose.length) return 0;
   ensureFolder(UNCLASSIFIED);
   for (const name of loose) {
-    const target = childPath(UNCLASSIFIED, freeChildName(UNCLASSIFIED, name));
+    const target = childPath(UNCLASSIFIED, freeName(UNCLASSIFIED, name));
     try {
       await fileAt(name).move(fileAt(target));
       renamePaths(name, target);
@@ -158,11 +180,12 @@ export function allFolders(): FolderNode[] {
       return;
     }
     const folders = entries
-      .filter((e): e is Directory => e instanceof Directory && !!e.name && !isHiddenName(e.name) && !(depth === 0 && e.name === 'SQLite'))
+      .filter((e): e is Directory => e instanceof Directory)
+      .map((dir) => ({ dir, name: nameOf(dir), path: childPath(prefix, nameOf(dir)) }))
+      .filter((f) => f.name && !isHiddenName(f.name) && !isOldDatabaseFolder(f.path, f.dir))
       .sort((a, b) => compareBookOrder({ name: a.name, isDirectory: true }, { name: b.name, isDirectory: true }));
-    for (const folder of folders) {
-      const path = childPath(prefix, folder.name);
-      out.push({ path, name: folder.name, depth });
+    for (const { dir: folder, name, path } of folders) {
+      out.push({ path, name, depth });
       walk(folder, path, depth + 1);
     }
   };

@@ -1,6 +1,6 @@
 import type { File } from 'expo-file-system';
 
-import { isBareName, localImageRefs, resolveImagePath } from '@/shared/images';
+import { isBareName, localImageRefs, resolveImagePath, writtenImagePath } from '@/shared/images';
 import { basename, extensionOf, isImageName, topFolder } from '@/shared/paths';
 
 import { dirAt, fileAt, walkFiles } from './storage';
@@ -47,12 +47,24 @@ export async function loadImageAssets(markdown: string, docPath: string): Promis
     return bookImages.get(name.toLowerCase()) ?? null;
   };
 
+  // A document moved on its own leaves its pictures behind: if just one picture in
+  // the whole library fits what is written ("images/flow.png"), that is the one.
+  let allImages: { path: string; file: File }[] | null = null;
+  const findMoved = (src: string): File | null => {
+    const comparable = (path: string) => `/${path}`.normalize('NFC').toLowerCase();
+    allImages ??= walkFiles(isImageName).map(({ path, file }) => ({ path: comparable(path), file }));
+    const written = comparable(writtenImagePath(src));
+    const fits = allImages.filter((image) => image.path.endsWith(written));
+    return fits.length === 1 ? fits[0]!.file : null;
+  };
+
   for (const src of localImageRefs(markdown)) {
     const path = resolveImagePath(src, docPath);
     if (!path) continue;
     try {
       let file = fileAt(path);
       if (!file.exists && isBareName(src)) file = findInBook(basename(path)) ?? file;
+      if (!file.exists) file = findMoved(src) ?? file;
       if (!file.exists) continue;
       const size = file.size ?? 0;
       if (size > MAX_IMAGE || total + size > MAX_TOTAL) continue;
