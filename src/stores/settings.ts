@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { getKv, setKv } from '@/lib/db';
 import { DEFAULT_BACKUP_EVERY } from '@/shared/backup-reminder';
 import type { DiagramLayout, FontChoice, MarginChoice, ThemePreference } from '@/shared/reader-types';
+import type { ChosenVoice } from '@/shared/voices';
 
 /** Reading preferences, saved in the database and read synchronously at launch (no theme flash). */
 export interface AppSettings {
@@ -24,6 +25,8 @@ export interface AppSettings {
   lockAfter: number;
   /** How fast documents are read aloud (1 is the voice's own speed). */
   speechRate: number;
+  /** The voices picked for reading aloud, by language ("en"). Any other language is automatic. */
+  voices: Record<string, ChosenVoice>;
   /** New flashcards a day, on top of the ones that are due. */
   newPerDay: number;
   /** Whether highlights become flashcards too. */
@@ -65,6 +68,7 @@ export function defaultSettings(): AppSettings {
     appLock: false,
     lockAfter: 60,
     speechRate: 1,
+    voices: {},
     newPerDay: 10,
     studyHighlights: true,
     backupEvery: DEFAULT_BACKUP_EVERY,
@@ -104,6 +108,7 @@ function persist(state: AppSettings) {
       appLock,
       lockAfter,
       speechRate,
+      voices,
       newPerDay,
       studyHighlights,
       backupEvery,
@@ -124,6 +129,7 @@ function persist(state: AppSettings) {
         appLock,
         lockAfter,
         speechRate,
+        voices,
         newPerDay,
         studyHighlights,
         backupEvery,

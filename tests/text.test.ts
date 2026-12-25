@@ -4,10 +4,11 @@ import { backupReminder, NO_BACKUPS } from '@/shared/backup-reminder';
 import { countCjk, ftsQuery, isSearchable, joinCjk, separateCjk } from '@/shared/cjk';
 import { draftOffer, timeAgo } from '@/shared/drafts';
 import { hashText } from '@/shared/hash';
-import { chooseVoice, detectLanguage, languageTag } from '@/shared/language';
+import { detectLanguage, languageTag } from '@/shared/language';
 import { extractMeta } from '@/shared/md-meta';
 import { hasTag, inlineTags } from '@/shared/tags';
 import { applyTicks, onlyTicked, recordTick, setTask } from '@/shared/tasks';
+import { chooseVoice } from '@/shared/voices';
 
 const DAY = 86_400_000;
 

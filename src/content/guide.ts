@@ -78,7 +78,7 @@ The **Search** tab searches titles, headings, text and code across the library, 
 - Links between documents open the linked document, even links written for a website. Obsidian-style \`[[wiki links]]\` work too, \`![[a note]]\` on a line of its own shows that note in place, and the end of each document lists the documents **linked from** it.
 - Tap the box of a **checklist** item to tick it. The tick is saved in the document, and in the phone folder it came from if that is linked.
 - Wide tables have an **Expand** button: open them full screen and pinch to zoom.
-- **Read aloud** (in the **…** menu) reads the document with your phone's voice, paragraph by paragraph, from where you are, in the document's own language when your phone has a voice for it. Skip, pause and change the speed from the bar at the bottom; Seamark remembers the speed.
+- **Read aloud** (in the **…** menu) reads the document with your phone's voice, paragraph by paragraph, from where you are, in the document's own language when your phone has a voice for it. Skip, pause and change the speed from the bar at the bottom; Seamark remembers the speed. To change the voice, open **Settings › Read aloud**, where you can listen to each one first.
 - **Export as PDF** prints the document, with every diagram drawn, to a PDF you can share.
 - On a tablet or an unfolded foldable, the Library and the document sit side by side.
 

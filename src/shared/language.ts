@@ -103,29 +103,20 @@ export function languageTag(value: unknown): string | null {
   return /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(tag) ? tag : null;
 }
 
+/** Android's older spellings of three languages. */
+const OLD_CODES: Record<string, string> = { iw: 'he', in: 'id', ji: 'yi' };
+
 /** "pt-BR" → "pt". */
 export function baseLanguage(tag: string): string {
-  return tag.split(/[-_]/)[0]!.toLowerCase();
+  const code = tag.split(/[-_]/)[0]!.toLowerCase();
+  return OLD_CODES[code] ?? code;
 }
 
-export interface VoiceChoice {
-  identifier: string;
-  language: string;
-  quality?: string;
-}
-
-/**
- * The phone's voice for `language`, preferring the exact region, then a
- * better-sounding one. Null when the phone's own language already is that
- * language (its usual voice is the reader's choice, so it stays) or when the
- * phone has no voice for it.
- */
-export function chooseVoice<T extends VoiceChoice>(language: string, phoneLanguage: string, voices: T[]): T | null {
-  const wanted = language.toLowerCase();
-  const base = baseLanguage(language);
-  if (baseLanguage(phoneLanguage) === base) return null;
-  const rank = (v: T) => (v.language.replace(/_/g, '-').toLowerCase() === wanted ? 2 : 0) + (v.quality === 'Enhanced' ? 1 : 0);
-  return voices
-    .filter((v) => baseLanguage(v.language) === base)
-    .reduce<T | null>((best, v) => (!best || rank(v) > rank(best) ? v : best), null);
+/** The language the phone is set to ("en-GB"). */
+export function phoneLanguage(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().locale || 'en';
+  } catch {
+    return 'en';
+  }
 }

@@ -15,6 +15,7 @@ import { GUIDE_PATH } from '@/lib/documents';
 import { exportFolder } from '@/lib/library-actions';
 import { BACKUP_EVERY } from '@/shared/backup-reminder';
 import { timeAgo } from '@/shared/drafts';
+import { baseLanguage, phoneLanguage } from '@/shared/language';
 import type { DiagramLayout, FontChoice, MarginChoice, ThemePreference } from '@/shared/reader-types';
 import { useLibrary } from '@/stores/library';
 import { useReaderSession } from '@/stores/reader-session';
@@ -188,6 +189,19 @@ export default function SettingsScreen() {
           <Switch label="Show document details" value={s.showInfo} onValueChange={(showInfo) => s.update({ showInfo })} />
           <Switch label="Keep screen on while reading" value={s.keepAwake} onValueChange={(keepAwake) => s.update({ keepAwake })} />
         </FieldGroup.Section>
+
+        {Platform.OS !== 'web' ? (
+          <FieldGroup.Section title="Read aloud">
+            <Button
+              label={`Voice: ${s.voices[baseLanguage(phoneLanguage())]?.name ?? 'Automatic'}`}
+              variant="text"
+              onPress={() => router.push('/voices')}
+            />
+            <FieldGroup.SectionFooter>
+              <Text textStyle={quiet}>Listen to your phone’s voices and pick the one that reads to you, for each language you read in.</Text>
+            </FieldGroup.SectionFooter>
+          </FieldGroup.Section>
+        ) : null}
 
         <FieldGroup.Section title="Code and diagrams">
           <Switch label="Wrap long code lines" value={s.codeWrap} onValueChange={(codeWrap) => s.update({ codeWrap })} />

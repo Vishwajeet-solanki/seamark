@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { countNotes, groupNotes, groupsAsMarkdown, noteFolders } from '@/shared/all-notes';
 import type { Highlight } from '@/shared/annotations';
 import { speechChunks } from '@/shared/speech';
+import { sampleText } from '@/shared/voices';
 import { useSettings } from '@/stores/settings';
-import { useSpeech } from '@/stores/speech';
+import { AUTOMATIC, useSpeech } from '@/stores/speech';
 import { useToast } from '@/stores/toast';
 
 const { spoken, voices } = vi.hoisted(() => ({
@@ -84,6 +85,7 @@ describe('reading aloud', () => {
     voices.list = [];
     useSpeech.getState().stop();
     useToast.setState({ current: null });
+    useSettings.getState().update({ voices: {} });
     vi.spyOn(Intl, 'DateTimeFormat').mockReturnValue({ resolvedOptions: () => ({ locale: 'en-GB' }) } as Intl.DateTimeFormat);
   });
 
@@ -114,6 +116,80 @@ describe('reading aloud', () => {
     await read('fr');
     expect(spoken.at(-1)!.options.voice).toBeUndefined();
     expect(useToast.getState().current?.message).toContain('no voice for this document’s language');
+  });
+
+  it('reads in the voice picked for a language, while the phone still has it', async () => {
+    voices.list = [
+      { identifier: 'en-a', language: 'en-GB', quality: 'Default' },
+      { identifier: 'de-a', language: 'de-DE', quality: 'Enhanced' },
+      { identifier: 'de-b', language: 'de-DE', quality: 'Default' },
+    ];
+    const { setVoice } = useSpeech.getState();
+    await setVoice('en', { id: 'en-a', name: 'A' });
+    await setVoice('de', { id: 'de-b', name: 'B' });
+    await read(null);
+    expect(spoken.at(-1)!.options).toMatchObject({ voice: 'en-a', language: 'en' });
+    await read('de-AT');
+    expect(spoken.at(-1)!.options).toMatchObject({ voice: 'de-b', language: 'de' });
+
+    voices.list = voices.list.filter((v) => v.identifier !== 'de-b');
+    await read('de');
+    expect(spoken.at(-1)!.options.voice).toBe('de-a');
+    await setVoice('en', null);
+    await read('en');
+    expect(spoken.at(-1)!.options.voice).toBeUndefined();
+  });
+
+  it('carries on in a new voice from the same paragraph', async () => {
+    voices.list = [{ identifier: 'en-a', language: 'en-GB', quality: 'Default' }];
+    await read('en');
+    useSpeech.getState().next();
+    await useSpeech.getState().setVoice('en', { id: 'en-a', name: 'A' });
+    expect(spoken.at(-1)).toMatchObject({ text: 'Two.', options: { voice: 'en-a' } });
+    const count = spoken.length;
+    await useSpeech.getState().setVoice('fr', { id: 'fr-a', name: 'F' });
+    expect(spoken).toHaveLength(count);
+  });
+
+  it('goes back to the usual voice when the picked one cannot speak', async () => {
+    voices.list = [{ identifier: 'en-a', language: 'en-GB', quality: 'Default' }];
+    await useSpeech.getState().setVoice('en', { id: 'en-a', name: 'A' });
+    await read('en');
+    (spoken.at(-1)!.options.onError as () => void)();
+    expect(spoken.at(-1)).toMatchObject({ text: 'One.' });
+    expect(spoken.at(-1)!.options.voice).toBeUndefined();
+    expect(useSpeech.getState().status).toBe('playing');
+    expect(useToast.getState().current?.message).toContain('isn’t ready');
+    (spoken.at(-1)!.options.onError as () => void)();
+    expect(useSpeech.getState().status).toBe('idle');
+  });
+
+  it('tries a voice out, pausing the document being read', async () => {
+    await read('en');
+    const { preview } = useSpeech.getState();
+    await preview('de', { id: 'de-a', name: 'A' });
+    expect(useSpeech.getState()).toMatchObject({ status: 'paused', previewing: 'de-a' });
+    expect(spoken.at(-1)).toMatchObject({ text: sampleText('de'), options: { voice: 'de-a', language: 'de' } });
+
+    // Another one replaces it, and the first one ending late changes nothing.
+    const first = spoken.at(-1)!.options.onDone as () => void;
+    await preview('en', null);
+    first();
+    expect(useSpeech.getState().previewing).toBe(AUTOMATIC);
+    expect(spoken.at(-1)!.options.voice).toBeUndefined();
+    (spoken.at(-1)!.options.onDone as () => void)();
+    expect(useSpeech.getState().previewing).toBeNull();
+
+    // Pressed again, it stops. Playing the document stops it too.
+    const count = spoken.length;
+    await preview('en', null);
+    await preview('en', null);
+    expect(useSpeech.getState().previewing).toBeNull();
+    expect(spoken).toHaveLength(count + 1);
+    await preview('en', null);
+    useSpeech.getState().toggle();
+    expect(useSpeech.getState()).toMatchObject({ status: 'playing', previewing: null });
+    expect(spoken.at(-1)!.text).toBe('One.');
   });
 
   it('splits long Chinese and Japanese text at its own full stops', () => {

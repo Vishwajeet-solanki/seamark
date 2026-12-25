@@ -13,7 +13,7 @@ Every document opens with diagrams drawn, code coloured, maths typeset and your 
 ![React Native 0.88](https://img.shields.io/badge/React_Native-0.88-61DAFB?logo=react&logoColor=black)
 ![TypeScript 6](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
 ![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20Android%20%7C%20Web-0B5F78)
-![Tests](https://img.shields.io/badge/tests-237%20passing%20with%20vitest-6E9F18?logo=vitest&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-247%20passing%20with%20vitest-6E9F18?logo=vitest&logoColor=white)
 ![Privacy](https://img.shields.io/badge/no%20account%20·%20no%20ads%20·%20no%20tracking-success)
 
 [Features](#features) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Testing](#testing)
@@ -75,7 +75,7 @@ Developers, students and writers keep what they know in Markdown: course notes, 
 - Select text to **highlight** in four colours or attach a **note**. Highlights stay anchored when the document changes.
 - A per-document Notes sheet, and **All notes** across the library: search, filter by colour and folder, share as Markdown.
 - A plain **Markdown editor** with formatting buttons for editing documents and writing new notes. **Drafts** are kept as you type and offered back if the app closes.
-- **Read aloud** paragraph by paragraph in the document's language, at the speed you last chose, and **export to PDF** with every diagram drawn.
+- **Read aloud** paragraph by paragraph in the document's language, with a voice you can pick for each language and the speed you last chose, and **export to PDF** with every diagram drawn.
 
 ### 📥 Bring documents in from anywhere
 - Files, whole folders or **ZIP archives**, with their folder structure kept.
